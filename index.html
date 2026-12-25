@@ -205,7 +205,7 @@ function parseJwWeek(week){
   title=title.replace(/^\d{4}\s*[|—-]\s*/,'').trim();
   title=title.replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
   if(!title||/^(?:PALABRAS DE INTRODUCCIÓN|PALABRAS DE CONCLUSIÓN|CANCIÓN|ORACIÓN)/i.test(title))continue;
-  const section=num<=3?'TESOROS DE LA BIBLIA':num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
+  const section=num<=3?'TESOROS DE LA BIBLIA':num<=6?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
   found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
  }
