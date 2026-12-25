@@ -274,7 +274,16 @@ function meetingDateFromWeek(week, weekday){
 $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';const configuredDay=db.congregation?.meetingWeekday||$('congMeetingDay').value;const calculatedDate=meetingDateFromWeek(week,configuredDay);if(calculatedDate)$('meetingDate').value=calculatedDate;showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}.${calculatedDate?' Fecha de reunión calculada: '+calculatedDate+'.':' Para calcular la fecha, configura el día de reunión en «Datos de congregación» y vuelve a cargar la semana.'} Revisa las secciones, títulos y duraciones antes de guardar.`)};
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
-$('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
+$('saveProgram').onclick=()=>{
+ const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:parts.map(x=>({...x}))};
+ db.programs=db.programs||[];
+ let i=db.programs.findIndex(x=>x.date===p.date&&p.date);
+ if(i>=0)db.programs[i]=p;else db.programs.push(p);
+ persist();
+ // Limpiar únicamente los nombres de las asignaciones semanales después de guardar.
+ ['president','openingPrayer','conductor','reader','closingPrayer'].forEach(id=>{if($(id))$(id).value='';});
+ alert('Programa guardado. Los nombres de presidente, oraciones, conductor y lector se limpiaron para preparar la siguiente semana. El programa guardado conserva todos los nombres.');
+};
 
 let editingPublisherId=null;
 function selectedPublisherFunctions(){
