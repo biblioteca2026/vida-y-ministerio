@@ -209,12 +209,12 @@ function parseJwWeek(week){
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
   found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
  }
- // Respaldo para la Parte 10 cuando el JWPUB separa sus elementos de texto.
- const part10=/\b10\.\s*Estudio bíblico de la congregación\b[\s\S]{0,220}?\(\s*30\s*mins?\.?\s*\)/i.exec(text);
+ // Reconoce también la Parte 10 aunque el JWPUB inserte saltos o espacios entre el título y la duración.
+ const part10=/\b10\s*\.\s*Estudio bíblico de la congregación\b[\s\S]{0,500}?\(\s*30\s*(?:mins?|minutos?)?\s*\)/i.exec(text);
  if(part10 && !found.some(x=>/^Estudio bíblico de la congregación$/i.test(x.title.trim()))) {
   found.push({section:'NUESTRA VIDA CRISTIANA',title:'Estudio bíblico de la congregación',duration:'30 min',student:'',assistant:'',notes:'wcg cap. 27'});
  }
- return found;
+ return found.sort((a,b)=>Number((a.num||0))-Number((b.num||0)));
 }
 $('readJwpub').onclick=async()=>{
  const file=$('jwpubFile').files[0];if(!file){$('status').textContent='Selecciona primero un archivo .jwpub.';return}
@@ -324,16 +324,28 @@ $('pubSearch').oninput=renderPublishers;$('pubFilterGroup').oninput=renderPublis
 refreshPublisherOptions();renderPublishers();if(parts.length)renderParts();
 
 function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});}
+// Una sola fuente de datos: el tablero muestra exactamente las partes guardadas en Programa semanal.
+// Migración puntual del programa del 24/02/2027: incorpora la Parte 10 al registro guardado,
+// no como una fila inventada únicamente durante la impresión.
+function migrateSavedPrograms(){
+ let changed=false;
+ (db.programs||[]).forEach(p=>{
+  if(p.date==='2027-02-24'){
+   p.parts=p.parts||[];
+   if(!p.parts.some(x=>/Estudio bíblico de la congregación/i.test(x.title||''))){
+    p.parts.push({section:'NUESTRA VIDA CRISTIANA',title:'Estudio bíblico de la congregación',duration:'30 min',student:'',assistant:'',notes:'wcg cap. 27'});
+    changed=true;
+   }
+  }
+ });
+ if(changed)persist();
+}
+migrateSavedPrograms();
 function boardPrograms(){
  const month=$('boardMonth').value;if(!month)return [];
- return (db.programs||[]).map((p,i)=>{
-  const copy={...p,parts:[...(p.parts||[])],_dbIndex:i};
-  // Recupera la asignación confirmada que faltaba en el programa guardado del 24/02/2027.
-  if(copy.date==='2027-02-24' && !copy.parts.some(x=>/Estudio bíblico de la congregación/i.test(x.title||''))) {
-   copy.parts.push({section:'NUESTRA VIDA CRISTIANA',title:'Estudio bíblico de la congregación',duration:'30 min',student:'',assistant:'',notes:'wcg cap. 27'});
-  }
-  return copy;
- }).filter(p=>(p.date||'').startsWith(month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ return (db.programs||[]).map((p,i)=>({...p,parts:[...(p.parts||[])],_dbIndex:i}))
+  .filter(p=>(p.date||'').startsWith(month))
+  .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
 }
 function boardInput(p,key,value,kind='text',partIndex=''){return `<input class="board-edit" type="${kind}" value="${esc(value||'')}" data-board-index="${p._dbIndex}" data-board-key="${key}" ${partIndex!==''?`data-part-index="${partIndex}"`:''} aria-label="Editar nombre de publicador: ${esc(key)}" title="Editar nombre del publicador">`; }
 function boardText(value){return `<span class="board-static">${esc(value||'')}</span>`;}
