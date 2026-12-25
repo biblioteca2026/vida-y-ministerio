@@ -19,7 +19,7 @@ label{display:block;font-weight:650;font-size:13px;margin:10px 0 5px}input,texta
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 .btn{border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:white;font-weight:650;cursor:pointer}.btn.secondary{background:#e8eef5;color:#24415f}.btn.danger{background:#a33b3b}.hint{color:var(--muted);font-size:13px}.notice{padding:12px;border-radius:9px;background:#eef5fb;border:1px solid #d5e5f4;color:#284b70;margin:12px 0}
 .hidden{display:none!important}.part{border:1px solid var(--line);padding:14px;border-radius:10px;margin:10px 0;background:#fbfcfe}.part-top{display:flex;justify-content:space-between;gap:12px;align-items:center}.part-title{font-weight:700;color:var(--navy)}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:9px;text-align:left;vertical-align:top}th{background:#edf3f9;color:#203f60}
+table{width:100%;border-collapse:collapse;font-size:14px}.board-title{text-align:center;margin:10px 0 18px}.board-title h3{margin:0 0 4px}.board-title p{margin:0;color:var(--muted)}.board-table{font-size:13px}.board-foot{color:var(--muted);font-size:12px;margin-top:14px}th,td{border:1px solid var(--line);padding:9px;text-align:left;vertical-align:top}th{background:#edf3f9;color:#203f60}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 #status{font-size:13px;color:var(--muted);margin-top:8px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto;gap:4px;padding:8px}nav button{white-space:nowrap;width:auto}.row{grid-template-columns:1fr}}
@@ -35,6 +35,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <button data-tab="programa">2. Revisar programa</button>
 <button data-tab="congregacion">3. Congregación</button>
 <button data-tab="respaldo">4. Copias de seguridad</button>
+<button data-tab="tablero">5. Tablero mensual</button>
 </nav>
 <section class="panel">
 <div id="importar" class="tab">
@@ -77,6 +78,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre">
 <div class="actions"><button class="btn" id="saveCong">Guardar datos</button></div>
 </div>
+<div id="tablero" class="tab hidden">
+<h2>5. Tablero de programación mensual</h2>
+<p>Consulta los programas semanales que ya guardaste y prepara una hoja mensual para colocar en el tablero de la congregación.</p>
+<div class="row no-print">
+ <div><label for="boardMonth">Mes que deseas consultar</label><input id="boardMonth" type="month"></div>
+ <div style="align-self:end"><div class="actions"><button class="btn" id="refreshBoard">Actualizar tablero</button><button class="btn secondary" id="printBoard">Imprimir programación mensual</button></div></div>
+</div>
+<div class="notice no-print">Primero guarda cada semana desde la pestaña <b>2. Revisar programa</b>. El tablero reúne automáticamente los programas guardados del mes seleccionado.</div>
+<div id="monthlyBoard"></div>
+</div>
 <div id="respaldo" class="tab hidden">
 <h2>Copias de seguridad</h2>
 <p>Los datos se guardan en este navegador. Exporta un archivo JSON para conservarlos o trasladarlos a otro dispositivo.</p>
@@ -101,7 +112,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:
 let db=load();
 function persist(){localStorage.setItem(KEY,JSON.stringify(db))}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id))}
+function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',notes:''}){parts.push({...data,id:crypto.randomUUID()});renderParts()}
 function renderParts(){
@@ -173,6 +184,15 @@ $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i]
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
+function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});}
+function boardPrograms(){const month=$('boardMonth').value;if(!month)return [];return (db.programs||[]).filter(p=>(p.date||'').startsWith(month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));}
+function renderBoard(){const month=$('boardMonth').value,items=boardPrograms();if(!month){$('monthlyBoard').innerHTML='<p class="hint">Selecciona un mes para ver la programación.</p>';return;}
+ if(!items.length){$('monthlyBoard').innerHTML='<div class="notice">No hay programas guardados para '+esc(monthLabel(month))+'. Guarda primero los programas semanales.</div>';return;}
+ $('monthlyBoard').innerHTML=`<div class="board-title"><h3>PROGRAMACIÓN MENSUAL · ${esc(monthLabel(month).toUpperCase())}</h3><p>${esc(db.congregation?.name||'Congregación')}${db.congregation?.number?' · '+esc(db.congregation.number):''}</p></div><table class="board-table"><thead><tr><th>Fecha</th><th>Semana / tema</th><th>Presidente</th><th>Participantes y asignaciones</th></tr></thead><tbody>${items.map(p=>`<tr><td>${esc(p.date||'')}</td><td>${esc(p.day||p.theme||'')}</td><td>${esc(p.meta?.president||'')}</td><td>${(p.parts||[]).map(x=>`${esc(x.title||'')} — ${esc(x.student||'')}${x.assistant?' / '+esc(x.assistant):''}`).join('<br>')}</td></tr>`).join('')}</tbody></table><p class="board-foot">Preparado para uso interno de la congregación.</p>`;
+}
+$('boardMonth').value=new Date().toISOString().slice(0,7);$('refreshBoard').onclick=renderBoard;$('boardMonth').onchange=renderBoard;
+$('printBoard').onclick=()=>{renderBoard();const html=$('monthlyBoard').innerHTML;if(!boardPrograms().length){alert('No hay programas guardados para el mes seleccionado.');return;}const w=window.open('','_blank');if(!w){alert('Permite las ventanas emergentes para imprimir.');return;}w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Programación mensual</title><style>*{box-sizing:border-box}body{font:12px/1.4 Arial,sans-serif;color:#172536;margin:12mm}.board-title{text-align:center;margin-bottom:18px}.board-title h3{font-size:20px;margin:0 0 5px;color:#17365d}.board-title p{margin:0;font-size:14px}.board-table{width:100%;border-collapse:collapse}.board-table th,.board-table td{border:1px solid #8795a5;padding:8px;text-align:left;vertical-align:top}.board-table th{background:#eaf0f6}.board-table th:first-child{width:12%}.board-table th:nth-child(2){width:22%}.board-table th:nth-child(3){width:18%}.board-foot{margin-top:18px;color:#66758a;font-size:10px}@page{size:A4 landscape;margin:10mm}</style></head><body>${html}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);w.document.close();w.focus();};
+
 const metaFields=['songOpening','president','openingPrayer','songMiddle','conductorReader','closingPrayer','songClosing'];
 function readPrintMeta(){const m={};metaFields.forEach(id=>m[id]=$(id)?.value||'');return m}
 function fillPrintMeta(m={}){metaFields.forEach(id=>{if($(id))$(id).value=m[id]||''})}
