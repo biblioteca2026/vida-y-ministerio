@@ -350,7 +350,7 @@ function boardPrograms(){
 function boardInput(p,key,value,kind='text',partIndex=''){return `<input class="board-edit" type="${kind}" value="${esc(value||'')}" data-board-index="${p._dbIndex}" data-board-key="${key}" ${partIndex!==''?`data-part-index="${partIndex}"`:''} aria-label="Editar nombre de publicador: ${esc(key)}" title="Editar nombre del publicador">`; }
 function boardText(value){return `<span class="board-static">${esc(value||'')}</span>`;}
 function boardWeekDateLabel(dateValue){
- const match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateValue||'');
+ const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue||'');
  if(!match)return dateValue||'';
  const year=Number(match[1]),monthIndex=Number(match[2])-1,day=Number(match[3]);
  const first=Math.floor((day-1)/7)*7+1;
