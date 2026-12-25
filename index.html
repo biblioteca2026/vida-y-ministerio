@@ -138,25 +138,23 @@ function normalizeOcrLine(line){
 }
 function normalizeOcrText(s){return (s||'').split(/\r?\n/).map(normalizeOcrLine).join('\n')}
 function detectWeekPages(raw){
- // Los PDF del cuaderno pueden separar cada letra o número con espacios:
- // "1 - 7 DE M A R Z O EZE QUIEL". Para detectar fechas usamos una
- // copia compacta del texto, sin alterar el contenido original de las páginas.
- const chunks=raw.split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1),starts=[];
+ // Detecta encabezados incluso cuando el PDF separa letras y números:
+ // "1 - 7 DE M A R Z O" -> "17DEMARZO".
+ const chunks=(raw||'').split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1);
+ const starts=[];
+ const monthRe='ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE';
  for(let i=0;i<chunks.length;i++){
-  const normalized=cleanText(normalizeOcrText(chunks[i]));
-  const compact=normalized.replace(/[^A-Z0-9]/g,'');
-  const month='ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE';
-  const dateMatch=compact.match(new RegExp('(\\d{2,4})DE('+month+')'));
-  const extendedMatch=compact.match(new RegExp('(\\d{1,2})DE('+month+')A(\\d{1,2})DE('+month+')'));
-  let rangeDays=null;
-  if(dateMatch){const digits=dateMatch[1];for(let cut=1;cut<digits.length;cut++){const a=Number(digits.slice(0,cut)),b=Number(digits.slice(cut));if(a>=1&&a<=31&&b>=1&&b<=31){rangeDays=[a,b];break}}}
-  const hasBibleBook=/(EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS)/.test(compact);
-  if((rangeDays||extendedMatch)&&hasBibleBook){
-   let date='';
-   if(extendedMatch) date=`${extendedMatch[1]} DE ${extendedMatch[2]} A ${extendedMatch[3]} DE ${extendedMatch[4]}`;
-   else date=`${rangeDays[0]}-${rangeDays[1]} DE ${dateMatch[2]}`;
-   starts.push({index:i,date});
+  const compact=chunks[i].normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+   .toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const m=compact.match(new RegExp('(\\d{2,4})DE('+monthRe+')'));
+  if(!m)continue;
+  const digits=m[1];let range=null;
+  for(let cut=1;cut<digits.length;cut++){
+   const a=Number(digits.slice(0,cut)),b=Number(digits.slice(cut));
+   if(a>=1&&a<=31&&b>=1&&b<=31){range=[a,b];break;}
   }
+  if(range)starts.push({index:i,date:`${range[0]}-${range[1]} DE ${m[2]}`});
+  else if(Number(digits)>=1&&Number(digits)<=31)starts.push({index:i,date:`${digits} DE ${m[2]}`});
  }
  return starts.map((w,j)=>({date:w.date,pages:chunks.slice(w.index,starts[j+1]?.index??chunks.length)}));
 }
