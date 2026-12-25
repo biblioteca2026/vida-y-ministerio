@@ -196,7 +196,7 @@ function htmlToText(html){const spaced=String(html).replace(/<(?:br|\/p|\/div|\/
 function detectSection(text,pos){const markers=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];let current='';let latest=-1;for(const name of markers){const re=new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');let m;while((m=re.exec(text))!==null){if(m.index<=pos&&m.index>latest){latest=m.index;current=name}}}return current||'TESOROS DE LA BIBLIA'}
 function parseJwWeek(week){
  const text=week.text.replace(/\u00a0/g,' ');
- const re=/(?:^|\s)([1-9])\.\s*([\s\S]{1,320}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
+ const re=/(?:^|\s)(\d{1,2})\.\s*([\s\S]{1,320}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
  let m;const found=[],seen=new Set();
  while((m=re.exec(text))!==null){
   const num=Number(m[1]);
