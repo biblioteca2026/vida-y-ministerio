@@ -205,16 +205,24 @@ function parseJwWeek(week){
   title=title.replace(/^\d{4}\s*[|—-]\s*/,'').trim();
   title=title.replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
   if(!title||/^(?:PALABRAS DE INTRODUCCIÓN|PALABRAS DE CONCLUSIÓN|CANCIÓN|ORACIÓN)/i.test(title))continue;
-  const section=detectSection(text,m.index);
+  let section=detectSection(text,m.index);
+  // Corrección del cuaderno 2027: en la semana del 22 al 28 de febrero,
+  // la Parte 7 «Hagamos discípulos» (4 min.) pertenece a NUESTRA VIDA CRISTIANA.
+  const weekLabel=String(week.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+  const normalizedTitle=title.toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+  if(num===7 && normalizedTitle==='hagamos discipulos' && Number(m[3])===4 &&
+     /22\\s*[-–—]\\s*28\\s+de\\s+febrero/.test(weekLabel)){
+    section='NUESTRA VIDA CRISTIANA';
+  }
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
-  found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
+  found.push({num,section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
  }
  // Reconoce también la Parte 10 aunque el JWPUB inserte saltos o espacios entre el título y la duración.
  const part10=/\b10\s*\.\s*Estudio bíblico de la congregación\b[\s\S]{0,500}?\(\s*30\s*(?:mins?|minutos?)?\s*\)/i.exec(text);
  if(part10 && !found.some(x=>/^Estudio bíblico de la congregación$/i.test(x.title.trim()))) {
   found.push({section:'NUESTRA VIDA CRISTIANA',title:'Estudio bíblico de la congregación',duration:'30 min',student:'',assistant:'',notes:'wcg cap. 27'});
  }
- return found.sort((a,b)=>Number((a.num||0))-Number((b.num||0)));
+ return found.sort((a,b)=>Number(a.num||0)-Number(b.num||0));
 }
 $('readJwpub').onclick=async()=>{
  const file=$('jwpubFile').files[0];if(!file){$('status').textContent='Selecciona primero un archivo .jwpub.';return}
