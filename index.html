@@ -153,6 +153,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <script>
 if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
 const KEY='vidaMinisterio_app_v1';
+let activeStorageKey=KEY;
 const defaults=[
  ['TESOROS DE LA BIBLIA','Discurso','10 min'],['TESOROS DE LA BIBLIA','Busquemos perlas escondidas','10 min'],['TESOROS DE LA BIBLIA','Lectura de la Biblia','4 min'],
  ['SEAMOS MEJORES MAESTROS','Primera conversación','3 min'],['SEAMOS MEJORES MAESTROS','Revisita','4 min'],['SEAMOS MEJORES MAESTROS','Curso bíblico','5 min'],
@@ -162,7 +163,7 @@ let parts=[],view='official';
 const $=id=>document.getElementById(id);
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:{},programs:[]}}catch{return {congregation:{},programs:[]}}}
 let db=load();db.publishers=db.publishers||[];
-function persist(){localStorage.setItem(KEY,JSON.stringify(db))}
+function persist(){localStorage.setItem(activeStorageKey,JSON.stringify(db))}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showTab(id){if(!currentUser&&id!=='acceso'){id='acceso';setAuthMessage('Primero inicia sesión para acceder a las demás secciones.')}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
@@ -364,7 +365,7 @@ $('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{co
 $('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';$('congMeetingDay').value=db.congregation?.meetingWeekday||'';
 if(!parts.length)defaults.forEach(([section,title,duration])=>addPart({section,title,duration,student:'',assistant:'',notes:''}));
 
-// Firebase: autenticación, lectura en tiempo real y escritura exclusiva del administrador.
+// Firebase: cada administrador trabaja en su propio espacio de datos.
 const firebaseConfig = {
   apiKey: "AIzaSyAP7kbAAZ0CtxQVq9pUTVoM7XA6NUPsX24",
   authDomain: "vida-y-ministerio-e1be6.firebaseapp.com",
@@ -375,80 +376,91 @@ const firebaseConfig = {
   measurementId: "G-9B6L5NNGJE"
 };
 const ADMIN_UIDS=['63PEiJPNIpXZ19jp0CLztQlaG7G2','rpOikJVvI2M8cxtLoxoncRFDGJs2'];
+const ORIGINAL_ADMIN_UID='63PEiJPNIpXZ19jp0CLztQlaG7G2';
 function isAdminUser(user){return !!user && ADMIN_UIDS.includes(user.uid);}
 let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null, cloudRevision=0;
+let activeWorkspaceRef=null, activeWorkspaceId='';
 const authStatus=$('authStatus');
 function setAuthMessage(message){authStatus.textContent=message||'';}
+function emptyWorkspace(){return {congregation:{},programs:[],publishers:[]};}
+function workspaceRefFor(user){
+ return firebase.firestore().collection('vidaMinisterio').doc('workspaces').collection('users').doc(user.uid);
+}
 function setReadOnlyMode(readOnly){
  document.body.classList.toggle('readonly',readOnly);
  document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden',readOnly));
  document.querySelectorAll('[data-edit-pub],[data-del-pub],[data-remove]').forEach(el=>el.classList.toggle('hidden',readOnly));
  document.querySelectorAll('input,textarea,select').forEach(el=>{
-   if(['boardMonth','pubSearch','pubFilterGroup'].includes(el.id))return;
+   if(['boardMonth','pubSearch','pubFilterGroup','loginEmail','loginPassword'].includes(el.id))return;
    if(readOnly){el.setAttribute('data-was-disabled',el.disabled?'1':'0');el.disabled=true;}
    else if(el.getAttribute('data-was-disabled')==='0'){el.disabled=false;el.removeAttribute('data-was-disabled');}
  });
 }
 function refreshFromCloud(data){
- db=data||{congregation:{},programs:[],publishers:[]};db.congregation=db.congregation||{};db.programs=db.programs||[];db.publishers=db.publishers||[];
- localStorage.setItem(KEY,JSON.stringify(db));
+ db=data||emptyWorkspace();db.congregation=db.congregation||{};db.programs=db.programs||[];db.publishers=db.publishers||[];
+ localStorage.setItem(activeStorageKey,JSON.stringify(db));
  $('congName').value=db.congregation.name||'';$('congNumber').value=db.congregation.number||'';$('coordinator').value=db.congregation.coordinator||'';$('congMeetingDay').value=db.congregation.meetingWeekday||'';
  refreshPublisherOptions();renderPublishers();renderBoard();
 }
+async function initializeWorkspace(user,ref){
+ const snap=await ref.get();
+ if(snap.exists)return;
+ let initial=emptyWorkspace();
+ // Migración única: el administrador original conserva intactos los datos del documento antiguo.
+ if(user.uid===ORIGINAL_ADMIN_UID){
+   const legacy=await firebase.firestore().collection('vidaMinisterio').doc('main').get();
+   if(legacy.exists && legacy.data().data) initial=legacy.data().data;
+   else {
+     try{const local=JSON.parse(localStorage.getItem(KEY)||'null');if(local&&typeof local==='object')initial=local;}catch{}
+   }
+ }
+ await ref.set({data:initial,revision:1,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:user.uid});
+}
 function connectCloud(user){
- currentUser=user;const admin=isAdminUser(user);
+ currentUser=user;cloudReady=false;cloudRevision=0;cloudWriting=false;
+ const admin=isAdminUser(user);
  $('loginPanel').querySelector('#loginButton').classList.add('hidden');$('logoutButton').classList.remove('hidden');
  $('appMain').classList.remove('hidden');setReadOnlyMode(!admin);showTab('importar');
- setAuthMessage(admin?'Sesión de administrador. Puedes editar y guardar los datos.':'Sesión de consulta. Los cambios están deshabilitados.');
- const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
- if(stopCloudListener)stopCloudListener();
- stopCloudListener=docRef.onSnapshot(async snap=>{
-   if(snap.exists){
-     const cloudData=snap.data();cloudRevision=Number(cloudData.revision||0);
-     // La transacción propia ya está actualizando la nube; no reemplazar el formulario durante el guardado.
-     if(!cloudWriting)refreshFromCloud(cloudData.data||{});
-     setAuthMessage('Conectado. Sincronización activa. Revisión '+cloudRevision+'.');
+ activeWorkspaceId=user.uid;activeStorageKey=KEY+'_'+user.uid;activeWorkspaceRef=workspaceRefFor(user);
+ setAuthMessage('Abriendo espacio independiente…');
+ if(stopCloudListener){stopCloudListener();stopCloudListener=null;}
+ activeWorkspaceRef.get().then(async snap=>{
+   if(!currentUser||currentUser.uid!==user.uid)return;
+   if(!snap.exists){
+     if(!admin){refreshFromCloud(emptyWorkspace());setAuthMessage('No existe un espacio de trabajo para esta cuenta.');return;}
+     await initializeWorkspace(user,activeWorkspaceRef);
    }
-   else if(admin){
-     try{await docRef.set({data:db,revision:1,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:user.uid});cloudRevision=1;setAuthMessage('Conexión lista. Se inició la base de datos en la nube.');}
-     catch(e){setAuthMessage('No se pudo iniciar la base de datos: '+e.message);}
-   } else {refreshFromCloud({congregation:{},programs:[],publishers:[]});setAuthMessage('Todavía no hay datos en la nube. El administrador debe iniciar la base de datos.');}
- },err=>setAuthMessage('Error al leer Firebase: '+err.message));
- cloudReady=true;
+   if(!currentUser||currentUser.uid!==user.uid)return;
+   stopCloudListener=activeWorkspaceRef.onSnapshot(s=>{
+     if(!s.exists)return;
+     const cloudData=s.data();cloudRevision=Number(cloudData.revision||0);
+     if(!cloudWriting)refreshFromCloud(cloudData.data||emptyWorkspace());
+     cloudReady=true;
+     setAuthMessage('Conectado al espacio independiente de '+(user.email||'este administrador')+'. Revisión '+cloudRevision+'.');
+   },err=>setAuthMessage('Error al leer Firebase: '+err.message));
+ }).catch(e=>setAuthMessage('No se pudo abrir el espacio de trabajo: '+e.message));
 }
-// Escritura con control optimista de versión: si otro administrador guardó primero,
-// se rechaza la escritura antigua en lugar de sobrescribir sus cambios.
+// Guardado transaccional dentro del espacio del usuario autenticado.
 persist=function(){
- const serialized=JSON.stringify(db);localStorage.setItem(KEY,serialized);
- if(!isAdminUser(currentUser)||!cloudReady)return;
+ const serialized=JSON.stringify(db);localStorage.setItem(activeStorageKey,serialized);
+ if(!isAdminUser(currentUser)||!cloudReady||!activeWorkspaceRef)return;
  if(serialized.length>900000){setAuthMessage('Los datos superan el tamaño seguro de este documento. No se enviaron a Firebase.');return;}
  if(cloudWriting){setAuthMessage('Hay un guardado en curso. Espera a que termine.');return;}
- cloudWriting=true;const expectedRevision=cloudRevision;const payload=JSON.parse(serialized);
- const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
+ cloudWriting=true;const payload=JSON.parse(serialized);const ref=activeWorkspaceRef;
  firebase.firestore().runTransaction(async tx=>{
-   const snap=await tx.get(docRef);
-   const current=snap.exists?Number(snap.data().revision||0):0;
-   if(current!==expectedRevision){
-     const err=new Error('CONCURRENT_EDIT');err.latest=snap.exists?snap.data():null;throw err;
-   }
-   const next=current+1;
-   tx.set(docRef,{data:payload,revision:next,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid});
+   const snap=await tx.get(ref);const current=snap.exists?Number(snap.data().revision||0):0;const next=current+1;
+   tx.set(ref,{data:payload,revision:next,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid},{merge:true});
    return next;
- }).then(next=>{cloudRevision=next;setAuthMessage('Guardado en Firebase. Revisión '+next+'.');})
- .catch(e=>{
-   if(e.message==='CONCURRENT_EDIT'){
-     if(e.latest){cloudRevision=Number(e.latest.revision||0);refreshFromCloud(e.latest.data||{});}
-     setAuthMessage('Conflicto detectado: otro administrador guardó cambios primero. Se cargó la versión más reciente; vuelve a aplicar tu modificación para no perder datos.');
-     alert('Se detectó un cambio simultáneo. Para proteger los datos, no se sobrescribió la versión del otro administrador. Se cargó la versión más reciente. Vuelve a aplicar tu cambio.');
-   } else setAuthMessage('Error al guardar en Firebase: '+e.message);
- }).finally(()=>{cloudWriting=false;});
+ }).then(next=>{cloudRevision=next;setAuthMessage('Guardado en tu espacio de Firebase. Revisión '+next+'.');})
+ .catch(e=>setAuthMessage('Error al guardar en tu espacio de Firebase: '+e.message))
+ .finally(()=>{cloudWriting=false;});
 };
 try{
  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
  firebase.auth().onAuthStateChanged(user=>{
    if(user){connectCloud(user);}
    else{
-     currentUser=null;cloudReady=false;if(stopCloudListener){stopCloudListener();stopCloudListener=null;}
+     currentUser=null;cloudReady=false;activeWorkspaceRef=null;activeWorkspaceId='';activeStorageKey=KEY;if(stopCloudListener){stopCloudListener();stopCloudListener=null;}
      $('appMain').classList.remove('hidden');setReadOnlyMode(false);$('loginButton').classList.remove('hidden');$('logoutButton').classList.add('hidden');showTab('acceso');
      setAuthMessage('Ingresa con tu cuenta autorizada.');
    }
