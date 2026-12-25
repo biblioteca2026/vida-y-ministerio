@@ -56,6 +56,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <div><label for="meetingDay">Día / horario</label><input id="meetingDay" placeholder="Ej.: Jueves · 19:30"></div>
 </div>
 <label for="weekTheme">Tema o título de la semana</label><input id="weekTheme" placeholder="Tema de la semana">
+<h3>Datos adicionales para la hoja impresa</h3>
+<div class="row">
+ <div><label for="songOpening">Canción inicial</label><input id="songOpening" placeholder="Ej.: 83"></div>
+ <div><label for="president">Presidente</label><input id="president" placeholder="Nombre"></div>
+ <div><label for="openingPrayer">Oración inicial</label><input id="openingPrayer" placeholder="Nombre"></div>
+ <div><label for="songMiddle">Canción intermedia</label><input id="songMiddle" placeholder="Ej.: 2"></div>
+ <div><label for="conductorReader">Conductor / lector</label><input id="conductorReader" placeholder="Nombre"></div>
+ <div><label for="closingPrayer">Oración final</label><input id="closingPrayer" placeholder="Nombre"></div>
+ <div><label for="songClosing">Canción final</label><input id="songClosing" placeholder="Ej.: 164"></div>
+</div>
 <div class="actions no-print"><button class="btn" id="addPart">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
 <div id="parts"></div>
 <div class="actions no-print"><button class="btn" id="saveProgram">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
@@ -121,12 +131,17 @@ async function decryptJwContent(blob,key,iv){
 function htmlToText(html){const spaced=String(html).replace(/<(?:br|\/p|\/div|\/h[1-6]|\/li|\/section|\/header|\/article|\/blockquote|\/tr|\/td)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,' ');const doc=new DOMParser().parseFromString(spaced,'text/html');return (doc.body?.textContent||'').replace(/\u00a0/g,' ').replace(/[ \t]+/g,' ').replace(/\s+/g,' ').trim()}
 function detectSection(text,pos){const markers=[['TESOROS DE LA BIBLIA','TESOROS DE LA BIBLIA'],['SEAMOS MEJORES MAESTROS','SEAMOS MEJORES MAESTROS'],['NUESTRA VIDA CRISTIANA','NUESTRA VIDA CRISTIANA']];let current='';for(const [marker,name] of markers){const i=text.indexOf(marker);if(i>=0&&i<=pos&&i>=(current?text.lastIndexOf(current):0))current=name}return current||'NUESTRA VIDA CRISTIANA'}
 function parseJwWeek(week){
- const text=week.text;const sectionMatches=[...text.matchAll(/TESOROS DE LA BIBLIA|SEAMOS MEJORES MAESTROS|NUESTRA VIDA CRISTIANA/g)];
- const re=/(?:^|\s)([1-9])\.\s*([\s\S]{1,320}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;let m;const found=[],seen=new Set();
- while((m=re.exec(text))!==null){const num=Number(m[1]);let title=m[2].replace(/\s+/g,' ').trim();title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'').replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
+ const text=week.text.replace(/\u00a0/g,' ');
+ const re=/(?:^|\s)([1-9])\.\s*([\s\S]{1,320}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
+ let m;const found=[],seen=new Set();
+ while((m=re.exec(text))!==null){
+  const num=Number(m[1]);
+  let title=m[2].replace(/\s+/g,' ').trim();
+  title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'');
+  title=title.replace(/^\d{4}\s*[|—-]\s*/,'').trim();
+  title=title.replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
   if(!title||/^(?:PALABRAS DE INTRODUCCIÓN|PALABRAS DE CONCLUSIÓN|CANCIÓN|ORACIÓN)/i.test(title))continue;
-  let section='NUESTRA VIDA CRISTIANA';for(const x of sectionMatches){if(x.index<=m.index)section=x[0];else break}
-  if(num<=3)section='TESOROS DE LA BIBLIA';else if(num<=7&&section!=='NUESTRA VIDA CRISTIANA')section='SEAMOS MEJORES MAESTROS';
+  const section=num<=3?'TESOROS DE LA BIBLIA':num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
   found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
  }
@@ -157,11 +172,35 @@ $('clearJwpub').onclick=()=>{$('jwpubFile').value='';$('rawText').value='';$('st
 $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
-$('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
-function buildPrint(){const c=db.congregation||{};const title=view==='official'?'Programa de la reunión Vida y Ministerio Cristianos':'Programa semanal';return `<div class="print-head"><h1>${esc(title)}</h1><h2>${esc(c.name||'Congregación')}${c.number?' · '+esc(c.number):''}</h2><p><b>Fecha:</b> ${esc($('meetingDate').value)} &nbsp; <b>Horario:</b> ${esc($('meetingDay').value)}</p><h3>${esc($('weekTheme').value)}</h3></div><table><thead><tr><th>Sección</th><th>Parte</th><th>Duración</th><th>Participante</th><th>Ayudante</th><th>Notas / referencias</th></tr></thead><tbody>${parts.map(p=>`<tr><td>${esc(p.section)}</td><td>${esc(p.title)}</td><td>${esc(p.duration)}</td><td>${esc(p.student)}</td><td>${esc(p.assistant)}</td><td>${esc(p.notes)}</td></tr>`).join('')}</tbody></table>`}
+$('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
+const metaFields=['songOpening','president','openingPrayer','songMiddle','conductorReader','closingPrayer','songClosing'];
+function readPrintMeta(){const m={};metaFields.forEach(id=>m[id]=$(id)?.value||'');return m}
+function fillPrintMeta(m={}){metaFields.forEach(id=>{if($(id))$(id).value=m[id]||''})}
+function printField(label,value=''){return `<div class="pf"><span>${label||''}</span><i>${esc(value)}</i></div>`}
+function buildPrint(){
+ const m=readPrintMeta(), day=$('meetingDay').value||$('meetingDate').value||'Fecha de la reunión';
+ const groups=[
+  {name:'TESOROS DE LA BIBLIA',color:'#28717a',symbol:'◇',items:parts.filter(p=>/TESOROS DE LA BIBLIA/i.test(p.section))},
+  {name:'SEAMOS MEJORES MAESTROS',color:'#c18a3d',symbol:'♧',items:parts.filter(p=>/SEAMOS MEJORES MAESTROS/i.test(p.section))},
+  {name:'NUESTRA VIDA CRISTIANA',color:'#96302f',symbol:'♙',items:parts.filter(p=>/NUESTRA VIDA CRISTIANA/i.test(p.section))}
+ ];
+ const numbered=parts.map((p,i)=>({...p,num:i+1}));
+ const groupHtml=groups.map(g=>{
+  const items=numbered.filter(p=>g.name===p.section);
+  if(!items.length)return '';
+  return `<section class="pgroup"><div class="pgh"><span class="pgicon" style="background:${g.color}">${g.symbol}</span><b style="color:${g.color}">${g.name}</b></div>${items.map(p=>`<div class="pitem"><div class="pdesc"><span class="dot" style="background:${g.color}"></span><b>${p.num}. ${esc(p.title)} (${esc(p.duration).replace(/\s*min(?:utos?)?/i,' mins.')})</b></div>${printField(/NUESTRA VIDA CRISTIANA/i.test(p.section)&&/Estudio bíblico/i.test(p.title)?'Conductor/Lector:':(/TESOROS DE LA BIBLIA/i.test(p.section)&&/Lectura de la Biblia/i.test(p.title)||/SEAMOS MEJORES MAESTROS/i.test(p.section)?'Estudiante:':''),p.student)}</div>`).join('')}</section>`;
+ }).join('');
+ const other=numbered.filter(p=>!groups.some(g=>g.items.includes(p)));
+ return `<div class="official-sheet">
+ <div class="phead"><div><b>${esc(day)}${$('weekTheme').value?' | '+esc($('weekTheme').value):''}</b><div class="fixedline">Canción ${esc(m.songOpening||'_____')}</div><div class="fixedline">Palabras de introducción (1 mins.)</div></div><div class="pheadfields">${printField('Presidente:',m.president)}${printField('Oración:',m.openingPrayer)}</div></div>
+ <div class="pbody"><div class="pleft">${groupHtml}${other.length?`<section class="pgroup">${other.map(p=>`<div class="pitem"><div class="pdesc"><span class="dot"></span><b>${p.num}. ${esc(p.title)} (${esc(p.duration)})</b></div>${printField('Estudiante:',p.student)}</div>`).join('')}</section>`:''}<div class="fixedline middle-song">Canción ${esc(m.songMiddle||'_____')}</div><div class="pitem closingline"><div class="pdesc">Palabras de conclusión (3 mins.) | Canción ${esc(m.songClosing||'_____')}</div>${printField('Oración:',m.closingPrayer)}</div></div></div>
+ </div>`;
+}
 $('officialView').onclick=()=>{view='official';alert('Se usará el encabezado de programa formal al imprimir.')};
 $('customView').onclick=()=>{view='custom';alert('Se usará el encabezado personalizado al imprimir.')};
-$('printProgram').onclick=()=>{const w=window.open('','_blank');if(!w){alert('Permite las ventanas emergentes para imprimir.');return}w.document.write(`<html><head><title>Programa Vida y Ministerio</title><style>body{font:12px Arial;padding:24px;color:#222}h1{font-size:21px}h2{font-size:16px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #777;padding:7px;text-align:left}th{background:#eee}@page{size:A4;margin:15mm}</style></head><body>${buildPrint()}</body></html>`);w.document.close();w.focus();w.print()};
+$('printProgram').onclick=()=>{const w=window.open('','_blank');if(!w){alert('Permite las ventanas emergentes para imprimir.');return}w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Programa Vida y Ministerio</title><style>
+*{box-sizing:border-box}body{font: bold 13.5px/1.35 Arial,sans-serif;color:#171717;margin:0;padding:8mm}.official-sheet{width:100%;min-height:180mm}.phead{display:grid;grid-template-columns:68% 32%;gap:12px;margin:0 4mm 10px 4mm}.phead>div:first-child{padding-top:2mm}.fixedline{margin-top:16px}.pheadfields{padding-top:0}.pf{display:flex;align-items:center;gap:8px;min-height:39px;margin:0 0 8px;color:#666;font-size:14px}.pf span{min-width:110px;text-align:right;white-space:nowrap}.pf i{display:block;flex:1;height:31px;border:1px solid #999;border-radius:5px;font-style:normal;padding:5px 8px;color:#222;font-weight:normal}.pbody{display:block}.pleft{padding-left:0}.pgroup{margin:7px 0 8px}.pgh{display:flex;align-items:center;gap:14px;margin:7px 0 9px}.pgh b{font-size:25px;letter-spacing:.2px}.pgicon{width:54px;height:54px;border-radius:6px;color:white;display:flex;align-items:center;justify-content:center;font-size:37px;font-weight:normal}.pitem{display:grid;grid-template-columns:minmax(0,70%) minmax(0,30%);align-items:center;min-height:39px;gap:8px}.pdesc{display:flex;align-items:center;gap:7px;padding-left:18px}.dot{width:9px;height:9px;border-radius:50%;background:#28717a;flex:none}.pitem .pf{margin:0;min-height:37px}.pitem .pf span{min-width:112px}.pitem .pf i{height:31px}.closingline{margin-top:8px}.middle-song{margin:6px 0 10px 18px}.closingline{margin:12px 0 0 18px}.pgroup:nth-child(2){margin-top:9px}.pgroup:nth-child(3){margin-top:10px}@page{size:A4 landscape;margin:9mm} @media print{body{padding:0}.official-sheet{min-height:0}}
+</style></head><body>${buildPrint()}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);w.document.close();w.focus()};
 $('exportJson').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='respaldo-vida-ministerio.json';a.click();URL.revokeObjectURL(a.href)};
 $('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!('programs'in d||'congregation'in d))throw Error('Formato no reconocido');if(!confirm('La importación reemplazará los datos guardados en este navegador. ¿Continuar?'))return;db=d;persist();$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';alert('Respaldo importado.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
 $('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';
