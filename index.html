@@ -26,6 +26,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 @media print{body{background:white}.no-print,header,nav,.screen-only{display:none!important}main{margin:0;max-width:none;padding:0}.layout{display:block}.panel{border:0;box-shadow:none;padding:0}.print-head{display:block!important}table{font-size:11px}th,td{padding:6px}}
 #publisherList{overflow-x:auto}#publisherList table{width:100%;border-collapse:collapse}.btn.danger{background:#9b3030;color:white}.btn.secondary{background:#eaf0f6;color:#203f60}
 fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}fieldset.pub-functions legend{font-weight:700;color:var(--navy);padding:0 6px}.pub-function-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}.pub-function-grid label{display:flex;align-items:center;gap:8px;margin:3px 0;font-weight:500;font-size:14px}.pub-function-grid input{width:auto;margin:0;accent-color:var(--blue)}@media(max-width:760px){.pub-function-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.program-top-actions{margin:12px 0 18px;padding:10px;background:#edf3f9;border:1px solid var(--line);border-radius:10px;position:sticky;top:8px;z-index:5}
 </style>
 </head>
 <body>
@@ -72,9 +73,9 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
  <div><label for="closingPrayer">Oración final</label><input id="closingPrayer" list="publisherNames" placeholder="Nombre"></div>
  <div><label for="songClosing">Canción final</label><input id="songClosing" placeholder="Ej.: 164"></div>
 </div>
+<div class="actions no-print program-top-actions"><button class="btn" id="saveProgram">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
 <div class="actions no-print"><button class="btn" id="addPart">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
 <div id="parts"></div>
-<div class="actions no-print"><button class="btn" id="saveProgram">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
 <div id="printArea" class="hidden"></div>
 </div>
 <div id="congregacion" class="tab hidden">
