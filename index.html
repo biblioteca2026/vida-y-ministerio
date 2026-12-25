@@ -28,10 +28,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}fieldset.pub-functions legend{font-weight:700;color:var(--navy);padding:0 6px}.pub-function-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}.pub-function-grid label{display:flex;align-items:center;gap:8px;margin:3px 0;font-weight:500;font-size:14px}.pub-function-grid input{width:auto;margin:0;accent-color:var(--blue)}@media(max-width:760px){.pub-function-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .program-top-actions{margin:12px 0 18px;padding:10px;background:#edf3f9;border:1px solid var(--line);border-radius:10px;position:sticky;top:8px;z-index:5}
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 </head>
 <body>
 <header><h1>Vida y Ministerio</h1><p>Programador semanal de reuniones · Importación directa de archivos JWPUB</p></header>
-<main>
+<section id="loginPanel" class="panel" style="max-width:460px;margin:38px auto;padding:24px">
+<h2>Acceso a Vida y Ministerio</h2>
+<p class="hint">Inicia sesión con la cuenta que el administrador te proporcionó.</p>
+<label for="loginEmail">Correo electrónico</label><input id="loginEmail" type="email" autocomplete="username" required>
+<label for="loginPassword">Contraseña</label><input id="loginPassword" type="password" autocomplete="current-password" required>
+<div class="actions"><button class="btn" id="loginButton">Iniciar sesión</button><button class="btn secondary hidden" id="logoutButton">Cerrar sesión</button></div>
+<p id="authStatus" role="status" class="hint"></p>
+</section>
+<main id="appMain" class="hidden">
 <div class="layout">
 <nav class="no-print" aria-label="Secciones">
 <button class="active" data-tab="importar">1. Importar cuaderno JWPUB</button>
@@ -48,15 +59,15 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <p>Selecciona el archivo de la Guía de actividades descargado desde JW Library. El programa leerá la base de datos interna y recuperará el contenido de cada semana.</p>
 <div class="notice"><b>Formato recomendado:</b> .jwpub. La aplicación procesa el archivo localmente en tu navegador. No se envía a ningún servidor. Revisa las asignaciones antes de guardarlas o imprimirlas.</div>
 <label for="jwpubFile">Archivo JWPUB</label><input id="jwpubFile" type="file" accept=".jwpub,application/octet-stream">
-<div class="actions"><button class="btn" id="readJwpub">Leer archivo JWPUB</button><button class="btn secondary" id="clearJwpub">Limpiar</button></div>
+<div class="actions"><button class="btn" id="readJwpub" class="admin-only">Leer archivo JWPUB</button><button class="btn secondary" id="clearJwpub">Limpiar</button></div>
 <div id="status" role="status"></div>
-<div id="weekPickerWrap" class="hidden"><label for="weekPicker">Semana encontrada</label><select id="weekPicker"></select><div class="actions"><button class="btn" id="loadWeek">Cargar esta semana en el programa</button></div></div>
+<div id="weekPickerWrap" class="hidden"><label for="weekPicker">Semana encontrada</label><select id="weekPicker"></select><div class="actions"><button class="btn" id="loadWeek" class="admin-only">Cargar esta semana en el programa</button></div></div>
 <div id="pubInfo" class="hint"></div>
 <label for="rawText">Texto de la semana seleccionada (solo lectura)</label><textarea id="rawText" placeholder="El contenido de la semana aparecerá aquí..." readonly></textarea>
 <p class="hint">Se leen los títulos y el contenido del documento JWPUB. La asignación, duración y sección se detectan automáticamente; los participantes y ayudantes se completan en el programador.</p>
 </div>
 <div id="programa" class="tab hidden">
-<div class="actions no-print program-top-actions"><button class="btn" id="saveProgram">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
+<div class="actions no-print program-top-actions"><button class="btn" id="saveProgram" class="admin-only">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
 <h2>Programa semanal</h2>
 <div class="row">
 <div><label for="meetingDate">Fecha de la reunión</label><input id="meetingDate" type="date"></div>
@@ -74,7 +85,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
  <div><label for="closingPrayer">Oración final</label><input id="closingPrayer" list="publisherNames" placeholder="Nombre"></div>
  <div><label for="songClosing">Canción final</label><input id="songClosing" placeholder="Ej.: 164"></div>
 </div>
-<div class="actions no-print"><button class="btn" id="addPart">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
+<div class="actions no-print"><button class="btn" id="addPart" class="admin-only">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
 <div id="parts"></div>
 <div id="printArea" class="hidden"></div>
 </div>
@@ -82,7 +93,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <h2>Datos de congregación</h2>
 <div class="row"><div><label for="congName">Nombre de la congregación</label><input id="congName" placeholder="Nombre"></div><div><label for="congNumber">Número (opcional)</label><input id="congNumber" placeholder="Número"></div></div>
 <label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre">
-<div class="actions"><button class="btn" id="saveCong">Guardar datos</button></div>
+<div class="actions"><button class="btn" id="saveCong" class="admin-only">Guardar datos</button></div>
 </div>
 <div id="publicadores" class="tab hidden">
 <h2>6. Administración de publicadores</h2>
@@ -109,7 +120,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
  </div>
 </fieldset>
 <label for="pubNotes">Observaciones</label><textarea id="pubNotes" placeholder="Información adicional (opcional)"></textarea>
-<div class="actions"><button class="btn" id="savePublisher">Guardar publicador</button><button class="btn secondary" id="cancelPublisher" type="button">Cancelar edición</button></div>
+<div class="actions"><button class="btn" id="savePublisher" class="admin-only">Guardar publicador</button><button class="btn secondary" id="cancelPublisher" class="admin-only" type="button">Cancelar edición</button></div>
 <input type="hidden" id="pubEditId">
 <h3>Lista de publicadores</h3>
 <div class="row"><div><label for="pubSearch">Buscar publicador</label><input id="pubSearch" placeholder="Escribe un nombre..." ></div><div><label for="pubFilterGroup">Filtrar por grupo</label><input id="pubFilterGroup" placeholder="Todos los grupos"></div></div>
@@ -128,7 +139,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <div id="respaldo" class="tab hidden">
 <h2>Copias de seguridad</h2>
 <p>Los datos se guardan en este navegador. Exporta un archivo JSON para conservarlos o trasladarlos a otro dispositivo.</p>
-<div class="actions"><button class="btn" id="exportJson">Exportar JSON</button><label class="btn secondary" style="display:inline-block">Importar JSON<input id="importJson" type="file" accept="application/json" hidden></label></div>
+<div class="actions"><button class="btn" id="exportJson">Exportar JSON</button><label class="btn secondary" style="display:inline-block">Importar JSON<input id="importJson" class="admin-only" type="file" accept="application/json" hidden></label></div>
 <div class="notice">No borres los datos del navegador sin antes exportar una copia. GitHub Pages publica la aplicación, pero no sincroniza los datos entre dispositivos.</div>
 </div>
 </section>
@@ -323,5 +334,83 @@ $('exportJson').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{ty
 $('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!('programs'in d||'congregation'in d))throw Error('Formato no reconocido');if(!confirm('La importación reemplazará los datos guardados en este navegador. ¿Continuar?'))return;db=d;persist();$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';alert('Respaldo importado.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
 $('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';
 if(!parts.length)defaults.forEach(([section,title,duration])=>addPart({section,title,duration,student:'',assistant:'',notes:''}));
+
+// Firebase: autenticación, lectura en tiempo real y escritura exclusiva del administrador.
+const firebaseConfig = {
+  apiKey: "AIzaSyAP7kbAAZ0CtxQVq9pUTVoM7XA6NUPsX24",
+  authDomain: "vida-y-ministerio-e1be6.firebaseapp.com",
+  projectId: "vida-y-ministerio-e1be6",
+  storageBucket: "vida-y-ministerio-e1be6.firebasestorage.app",
+  messagingSenderId: "612800134564",
+  appId: "1:612800134564:web:f37118f0f8a31c9d5d1531",
+  measurementId: "G-9B6L5NNGJE"
+};
+const ADMIN_UID='63PEiJPNIpXZ19jp0CLztQlaG7G2';
+let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null;
+const authStatus=$('authStatus');
+function setAuthMessage(message){authStatus.textContent=message||'';}
+function setReadOnlyMode(readOnly){
+ document.body.classList.toggle('readonly',readOnly);
+ document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden',readOnly));
+ document.querySelectorAll('[data-edit-pub],[data-del-pub],[data-remove]').forEach(el=>el.classList.toggle('hidden',readOnly));
+ document.querySelectorAll('input,textarea,select').forEach(el=>{
+   if(['boardMonth','pubSearch','pubFilterGroup'].includes(el.id))return;
+   if(readOnly){el.setAttribute('data-was-disabled',el.disabled?'1':'0');el.disabled=true;}
+   else if(el.getAttribute('data-was-disabled')==='0'){el.disabled=false;el.removeAttribute('data-was-disabled');}
+ });
+}
+function refreshFromCloud(data){
+ db=data||{congregation:{},programs:[],publishers:[]};db.congregation=db.congregation||{};db.programs=db.programs||[];db.publishers=db.publishers||[];
+ localStorage.setItem(KEY,JSON.stringify(db));
+ $('congName').value=db.congregation.name||'';$('congNumber').value=db.congregation.number||'';$('coordinator').value=db.congregation.coordinator||'';
+ refreshPublisherOptions();renderPublishers();renderBoard();
+}
+function connectCloud(user){
+ currentUser=user;const admin=user.uid===ADMIN_UID;
+ $('loginPanel').querySelector('#loginButton').classList.add('hidden');$('logoutButton').classList.remove('hidden');
+ $('appMain').classList.remove('hidden');setReadOnlyMode(!admin);
+ setAuthMessage(admin?'Sesión de administrador. Puedes editar y guardar los datos.':'Sesión de consulta. Los cambios están deshabilitados.');
+ const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
+ if(stopCloudListener)stopCloudListener();
+ stopCloudListener=docRef.onSnapshot(async snap=>{
+   if(snap.exists){refreshFromCloud(snap.data().data||{});}
+   else if(admin){
+     try{await docRef.set({data:db,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:user.uid});setAuthMessage('Conexión lista. Se inició la base de datos en la nube con los datos locales existentes.');}
+     catch(e){setAuthMessage('No se pudo iniciar la base de datos: '+e.message);}
+   } else {refreshFromCloud({congregation:{},programs:[],publishers:[]});setAuthMessage('Todavía no hay datos en la nube. El administrador debe iniciar la base de datos.');}
+ },err=>setAuthMessage('Error al leer Firebase: '+err.message));
+ cloudReady=true;
+}
+// Reemplaza el guardado local por guardado local + nube para el administrador.
+persist=function(){
+ const serialized=JSON.stringify(db);localStorage.setItem(KEY,serialized);
+ if(!currentUser||currentUser.uid!==ADMIN_UID||!cloudReady)return;
+ if(serialized.length>900000){setAuthMessage('Los datos superan el tamaño seguro de este documento. No se enviaron a Firebase.');return;}
+ cloudWriting=true;
+ firebase.firestore().collection('vidaMinisterio').doc('main').set({data:JSON.parse(serialized),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid})
+ .then(()=>setAuthMessage('Guardado en Firebase correctamente.'))
+ .catch(e=>setAuthMessage('Error al guardar en Firebase: '+e.message))
+ .finally(()=>{cloudWriting=false;});
+};
+try{
+ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+ firebase.auth().onAuthStateChanged(user=>{
+   if(user){connectCloud(user);}
+   else{
+     currentUser=null;cloudReady=false;if(stopCloudListener){stopCloudListener();stopCloudListener=null;}
+     $('appMain').classList.add('hidden');setReadOnlyMode(false);$('loginButton').classList.remove('hidden');$('logoutButton').classList.add('hidden');
+     setAuthMessage('Ingresa con tu cuenta autorizada.');
+   }
+ });
+}catch(e){setAuthMessage('No se pudo iniciar Firebase: '+e.message);}
+$('loginButton').onclick=async()=>{
+ const email=$('loginEmail').value.trim(),password=$('loginPassword').value;
+ if(!email||!password){setAuthMessage('Escribe tu correo y contraseña.');return;}
+ $('loginButton').disabled=true;setAuthMessage('Verificando acceso...');
+ try{await firebase.auth().signInWithEmailAndPassword(email,password);$('loginPassword').value='';}
+ catch(e){setAuthMessage('No se pudo iniciar sesión: '+(e.code==='auth/invalid-credential'?'correo o contraseña incorrectos.':e.message));}
+ finally{$('loginButton').disabled=false;}
+};
+$('logoutButton').onclick=()=>firebase.auth().signOut();
 </script>
 </body></html>
