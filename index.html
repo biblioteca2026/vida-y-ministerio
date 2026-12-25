@@ -109,7 +109,7 @@ $('readPdf').onclick=async()=>{
  if(!window.pdfjsLib){$('status').textContent='No se pudo cargar el lector PDF. Comprueba tu conexión a internet.';return}
  $('status').textContent='Leyendo PDF...';$('rawText').value='';
  try{const buf=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:buf}).promise;let text='';
- for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();let rows={};for(const item of content.items){if(!item.str||!item.str.trim())continue;const y=Math.round(item.transform?.[5]||0);(rows[y]??=[]).push({x:item.transform?.[4]||0,str:item.str.trim()})}const pageText=Object.keys(rows).map(Number).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.x-b.x).map(z=>z.str).join(' ')).join('\\n');text+=`\\n--- Página ${n} ---\\n`+pageText+'\\n'}
+ for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent(),viewport=page.getViewport({scale:1}),mid=viewport.width/2;let cols=[{},{}];for(const item of content.items){if(!item.str||!item.str.trim())continue;const x=item.transform?.[4]||0,y=Math.round(item.transform?.[5]||0),ci=x<mid?0:1;(cols[ci][y]??=[]).push({x,str:item.str.trim()})}const renderCol=c=>Object.keys(c).map(Number).sort((a,b)=>b-a).map(y=>c[y].sort((a,b)=>a.x-b.x).map(z=>z.str).join(' ')).join('\n');const pageText='\n--- Columna izquierda ---\n'+renderCol(cols[0])+'\n--- Columna derecha ---\n'+renderCol(cols[1]);text+=`\n--- Página ${n} ---\n`+pageText+'\n'}
  $('rawText').value=text.trim();$('status').textContent=$('rawText').value.length?`Lectura terminada: ${pdf.numPages} páginas. Revisa el texto antes de detectar las partes.`:'El PDF no contiene texto seleccionable. Es posible que sea un escaneo; esta versión todavía no incluye OCR.'}
  catch(e){$('status').textContent='No se pudo leer el PDF: '+e.message}
 };
@@ -117,56 +117,56 @@ $('clearPdf').onclick=()=>{$('pdfFile').value='';$('rawText').value='';$('status
 function cleanText(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[˘]/g,' ').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').toUpperCase().trim()}
 function detectWeekPages(raw){
  const chunks=raw.split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1);
- const out=[];
+ const starts=[];
  for(let i=0;i<chunks.length;i++){
-  const txt=chunks[i], n=cleanText(txt);
+  const n=cleanText(chunks[i]);
   const m=n.match(/(\d{1,2}\s*(?:-|A)\s*\d{1,2}\s+DE\s+[A-Z]+(?:\s+DE\s+\d{4})?)/);
-  if(m && /EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS/.test(n)){
-   out.push({date:m[1],page:i+1,text:txt});
+  if(m && /EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS/.test(n))starts.push({index:i,date:m[1]});
+ }
+ return starts.map((w,j)=>({date:w.date,pages:chunks.slice(w.index,starts[j+1]?.index??chunks.length)}));
+}
+function sectionFor(num,title){
+ const t=cleanText(title);
+ if(num<=3)return 'TESOROS DE LA BIBLIA';
+ if(/EMPECEMOS CONVERSACIONES|HAGAMOS REV[S]?ITAS|HAGAMOS DISCIPULOS|EXPLIQUEMOS NUESTRAS CREENCIAS|QUE DIRIAS|DISCURSO.*PRESIDENTE|PREDICACION|DE CASA EN CASA|PREDICACION INFORMAL|PREDICACION PUBLICA/.test(t))return 'SEAMOS MEJORES MAESTROS';
+ if(num>=8)return 'NUESTRA VIDA CRISTIANA';
+ return 'NUESTRA VIDA CRISTIANA';
+}
+function parsePartsFromWeek(week){
+ const found=[],seen=new Set();
+ for(const page of week.pages){
+  const columns=page.split(/---\s*Columna (?:izquierda|derecha)\s*---/i).slice(1);
+  const sources=columns.length?columns:[page];
+  for(let source of sources){
+   source=source.replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])[-‐‑]\s*[\r\n]+\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g,'$1$2');
+   const re=/(?:^|\n|\s)([1-9])\.\s*([\s\S]{1,420}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
+   let m;
+   while((m=re.exec(source))!==null){
+    const num=Number(m[1]);
+    let title=m[2].replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();
+    title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'').replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|DISCURSO\.).*$/i,'').trim();
+    title=title.replace(/\s*\d+\s*$/,'').trim();
+    if(!title||/^(?:PALABRAS DE INTRODUCCION|PALABRAS DE CONCLUSION|CANCION|ORACION)/i.test(title))continue;
+    const key=num+'|'+cleanText(title);if(seen.has(key))continue;seen.add(key);
+    found.push({section:sectionFor(num,title),title,duration:m[3]+' min',student:'',assistant:'',notes:''});
+   }
   }
  }
- return out;
-}
-function parsePartsFromPage(pageText){
- // Normaliza saltos de línea, guiones de final de línea y espacios insertados por PDF.js.
- const source=(pageText||'').replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])-\s*[\r\n]+\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g,'$1$2')
-  .replace(/[\r\n]+/g,' ').replace(/\s+/g,' ');
- const re=/(?:^|\s)([1-9])\.\s*([\s\S]{1,700}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
- const found=[],seen=new Set();let m;
- while((m=re.exec(source))!==null){
-  const num=Number(m[1]);
-  let title=m[2].replace(/\s+/g,' ').trim().replace(/^[\s:.-]+|[\s:.-]+$/g,'');
-  title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'');
-  if(!title || /^(?:Palabras de introducción|Palabras de conclusión|Canción|Oración)/i.test(title))continue;
-  // El primer número de parte de cada sección identifica el bloque del cuaderno.
-  const section=num<=3?'TESOROS DE LA BIBLIA':num<=6?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
-  const key=num+'|'+cleanText(title);
-  if(seen.has(key))continue;seen.add(key);
-  found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
- }
- return found;
+ return found.sort((a,b)=>{
+  const order={'TESOROS DE LA BIBLIA':0,'SEAMOS MEJORES MAESTROS':1,'NUESTRA VIDA CRISTIANA':2};
+  return order[a.section]-order[b.section];
+ });
 }
 $('detect').onclick=()=>{
  const raw=$('rawText').value;if(!raw.trim()){alert('Primero importa un PDF o pega su texto.');return}
  const weeks=detectWeekPages(raw);
- let found=[];
- // Cada página semanal del cuaderno contiene el programa de una reunión.
- if(weeks.length){
-  found=parsePartsFromPage(weeks[0].text);
-  if(found.length){
-   $('meetingDay').value=weeks[0].date;
-   $('weekTheme').value='';
-  }
- }
- // Si el texto pegado no conserva los separadores de página, intentar con todo el texto.
- if(!found.length)found=parsePartsFromPage(raw);
- if(!found.length){
-  alert('No pude extraer títulos y duraciones con suficiente seguridad. Comprueba que el PDF tenga texto seleccionable. Puedes seguir introduciendo las partes manualmente.');
-  return;
- }
+ if(!weeks.length){alert('No se encontró un encabezado semanal con fecha. Comprueba que el PDF incluya las páginas del programa.');return}
+ const found=parsePartsFromWeek(weeks[0]);
+ if(!found.length){alert('Se identificó la semana '+weeks[0].date+', pero no se pudieron extraer las partes con seguridad. Comprueba el texto extraído.');return}
  parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();showTab('programa');
- const extra=weeks.length>1?` El PDF contiene ${weeks.length} semanas; por ahora se cargó la primera (${weeks[0].date}).`:'';
- alert(`Se detectaron ${found.length} partes en ${weeks[0]?.date||'el texto importado'}.${extra} Verifica los títulos, secciones y duraciones antes de guardar.`);
+ $('meetingDay').value=weeks[0].date;
+ const extra=weeks.length>1?` El cuaderno contiene ${weeks.length} semanas; se cargó la primera (${weeks[0].date}).`:'';
+ alert(`Se detectaron ${found.length} partes para ${weeks[0].date}.${extra} Revisa los títulos y las duraciones antes de guardar.`);
 };
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
