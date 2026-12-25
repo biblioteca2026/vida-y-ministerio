@@ -224,7 +224,7 @@ $('readJwpub').onclick=async()=>{
   const digest=await sha256(new TextEncoder().encode(card));const mask=bytesFromHex(JWPUB_MASK);const material=digest.map((v,i)=>v^mask[i]);const key=material.slice(0,16),iv=material.slice(16,32);
   const docs=database.exec("SELECT DocumentId, Title, Subtitle, Content, Class FROM Document WHERE Content IS NOT NULL ORDER BY DocumentId");if(!docs.length)throw new Error('La base de datos no contiene documentos.');
   const rows=docs[0].values;let decoded=0;
-  for(const row of rows){const [id,title,subtitle,content,cls]=row;if(!content||!title)continue;try{const html=await decryptJwContent(content,key,iv);const text=htmlToText(html);if(text) {decoded++;if(cls==='106'||/^\d{1,2}.*de\s+(marzo|abril|mayo)/i.test(title)){jwWeeks.push({id,title,subtitle:subtitle||'',text,html});}}}catch(err){if(cls==='106')throw new Error('No se pudo descifrar la semana «'+title+'»: '+err.message)}}
+  for(const row of rows){const [id,title,subtitle,content,cls]=row;if(!content||!title)continue;try{const html=await decryptJwContent(content,key,iv);const text=htmlToText(html);if(text) {decoded++;if(cls==='106'||/^\d{1,2}.*de\s+(marzo|abril|mayo)/i.test(title)){jwWeeks.push({id,title,subtitle:subtitle||'',year:Number(year)||null,text,html});}}}catch(err){if(cls==='106')throw new Error('No se pudo descifrar la semana «'+title+'»: '+err.message)}}
   database.close();if(!jwWeeks.length)throw new Error('Se abrió la base de datos, pero no se encontraron documentos semanales con contenido legible.');
   $('pubInfo').textContent=`Publicación: ${pubTitle}. Documentos descifrados: ${decoded}. Semanas disponibles: ${jwWeeks.length}.`;
   $('weekPicker').innerHTML=jwWeeks.map((w,i)=>`<option value="${i}">${esc(w.title)}${w.subtitle?' · '+esc(w.subtitle):''}</option>`).join('');$('weekPickerWrap').classList.remove('hidden');selectedWeek=0;$('rawText').value=jwWeeks[0].text;$('status').textContent=`Lectura terminada. Se encontraron ${jwWeeks.length} semanas. Selecciona una y pulsa «Cargar esta semana».`;
@@ -248,7 +248,29 @@ function extractWeekSongs(week){
   closing:nums.length>=3?nums[nums.length-1]:''
  };
 }
-$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
+function meetingDateFromWeek(week, weekday){
+ const months={enero:0,febrero:1,marzo:2,abril:3,mayo:4,junio:5,julio:6,agosto:7,septiembre:8,setiembre:8,octubre:9,noviembre:10,diciembre:11};
+ const source=String(week?.title||'').toLocaleLowerCase('es').replace(/[–—]/g,'-');
+ const match=source.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+de\s+([a-záéíóúñ]+)/i)||source.match(/(\d{1,2})\s+de\s+([a-záéíóúñ]+)\s*-\s*(\d{1,2})\s+de\s+([a-záéíóúñ]+)/i);
+ if(!match)return '';
+ let startDay,endDay,monthName;
+ if(match.length===4){startDay=Number(match[1]);endDay=Number(match[2]);monthName=match[3].normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+ else {startDay=Number(match[1]);monthName=match[2].normalize('NFD').replace(/[\u0300-\u036f]/g,'');endDay=Number(match[3]);}
+ const month=months[monthName];if(month===undefined)return '';
+ const yearMatch=source.match(/\b(20\d{2})\b/)||String(week.subtitle||'').match(/\b(20\d{2})\b/);
+ const year=yearMatch?Number(yearMatch[1]):Number(week.year);
+ if(!year||!startDay||!endDay)return '';
+ const wanted=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'].indexOf(String(weekday||'').toLocaleLowerCase('es'));
+ if(wanted<0)return '';
+ const start=new Date(Date.UTC(year,month,startDay));
+ for(let offset=0;offset<=7;offset++){
+  const candidate=new Date(start.getTime()+offset*86400000);
+  if(candidate.getUTCMonth()===month&&candidate.getUTCDate()<=endDay&&candidate.getUTCDay()===wanted)
+   return `${candidate.getUTCFullYear()}-${String(candidate.getUTCMonth()+1).padStart(2,'0')}-${String(candidate.getUTCDate()).padStart(2,'0')}`;
+ }
+ return '';
+}
+$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';const configuredDay=db.congregation?.meetingWeekday||$('congMeetingDay').value;const calculatedDate=meetingDateFromWeek(week,configuredDay);if(calculatedDate)$('meetingDate').value=calculatedDate;showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}.${calculatedDate?' Fecha de reunión calculada: '+calculatedDate+'.':' Para calcular la fecha, configura el día de reunión en «Datos de congregación» y vuelve a cargar la semana.'} Revisa las secciones, títulos y duraciones antes de guardar.`)};
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
