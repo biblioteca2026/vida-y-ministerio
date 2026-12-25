@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vida y Ministerio | Programador</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{--navy:#17365d;--blue:#245b91;--ink:#243247;--muted:#66758a;--line:#dce4ee;--bg:#f3f6fa;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#142d4e,#28659b);color:white;padding:24px max(20px,calc((100% - 1160px)/2))}
+header h1{margin:0;font-size:clamp(24px,4vw,34px)}header p{margin:5px 0 0;color:#dce9f7}
+main{max-width:1160px;margin:24px auto;padding:0 16px}.layout{display:grid;grid-template-columns:250px 1fr;gap:18px}
+nav,.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 3px 14px #20334a0a}
+nav button{display:block;width:100%;text-align:left;background:white;color:var(--ink);border:0;padding:11px;border-radius:8px;margin:3px 0;cursor:pointer}nav button.active,nav button:hover{background:#eaf2fa;color:var(--navy);font-weight:650}
+h2{margin:0 0 14px;color:var(--navy);font-size:22px}h3{margin:20px 0 8px;color:var(--navy);font-size:16px}
+label{display:block;font-weight:650;font-size:13px;margin:10px 0 5px}input,textarea,select{width:100%;padding:10px 11px;border:1px solid #cbd6e2;border-radius:8px;background:#fff;color:var(--ink);font:inherit}textarea{min-height:82px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.btn{border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:white;font-weight:650;cursor:pointer}.btn.secondary{background:#e8eef5;color:#24415f}.btn.danger{background:#a33b3b}.hint{color:var(--muted);font-size:13px}.notice{padding:12px;border-radius:9px;background:#eef5fb;border:1px solid #d5e5f4;color:#284b70;margin:12px 0}
+.hidden{display:none!important}.part{border:1px solid var(--line);padding:14px;border-radius:10px;margin:10px 0;background:#fbfcfe}.part-top{display:flex;justify-content:space-between;gap:12px;align-items:center}.part-title{font-weight:700;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:9px;text-align:left;vertical-align:top}th{background:#edf3f9;color:#203f60}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
+#status{font-size:13px;color:var(--muted);margin-top:8px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto;gap:4px;padding:8px}nav button{white-space:nowrap;width:auto}.row{grid-template-columns:1fr}}
+@media print{body{background:white}.no-print,header,nav,.screen-only{display:none!important}main{margin:0;max-width:none;padding:0}.layout{display:block}.panel{border:0;box-shadow:none;padding:0}.print-head{display:block!important}table{font-size:11px}th,td{padding:6px}}
+</style>
+</head>
+<body>
+<header><h1>Vida y Ministerio</h1><p>Programador semanal de reuniones · Importación de PDF y edición del programa</p></header>
+<main>
+<div class="layout">
+<nav class="no-print" aria-label="Secciones">
+<button class="active" data-tab="importar">1. Importar cuaderno PDF</button>
+<button data-tab="programa">2. Revisar programa</button>
+<button data-tab="congregacion">3. Congregación</button>
+<button data-tab="respaldo">4. Copias de seguridad</button>
+</nav>
+<section class="panel">
+<div id="importar" class="tab">
+<h2>Importar cuaderno semanal</h2>
+<p>Selecciona el PDF del cuaderno. La aplicación intentará extraer el texto para preparar un borrador editable.</p>
+<div class="notice"><b>Importante:</b> esta primera versión extrae texto de PDF con texto seleccionable. Los PDF escaneados requieren OCR y se indicarán si no contienen texto extraíble. Revisa siempre el resultado con el cuaderno original.</div>
+<label for="pdfFile">Archivo PDF</label><input id="pdfFile" type="file" accept="application/pdf">
+<div class="actions"><button class="btn" id="readPdf">Leer PDF</button><button class="btn secondary" id="clearPdf">Limpiar</button></div>
+<div id="status" role="status"></div>
+<label for="rawText">Texto extraído (puedes corregirlo)</label><textarea id="rawText" placeholder="El texto extraído aparecerá aquí..."></textarea>
+<div class="actions"><button class="btn" id="detect">Detectar partes</button></div>
+<p class="hint">La detección automática es una ayuda inicial; no sustituye la verificación del programa semanal.</p>
+</div>
+<div id="programa" class="tab hidden">
+<h2>Programa semanal</h2>
+<div class="row">
+<div><label for="meetingDate">Fecha de la reunión</label><input id="meetingDate" type="date"></div>
+<div><label for="meetingDay">Día / horario</label><input id="meetingDay" placeholder="Ej.: Jueves · 19:30"></div>
+</div>
+<label for="weekTheme">Tema o título de la semana</label><input id="weekTheme" placeholder="Tema de la semana">
+<div class="actions no-print"><button class="btn" id="addPart">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
+<div id="parts"></div>
+<div class="actions no-print"><button class="btn" id="saveProgram">Guardar programa</button><button class="btn" id="printProgram">Imprimir / PDF</button></div>
+<div id="printArea" class="hidden"></div>
+</div>
+<div id="congregacion" class="tab hidden">
+<h2>Datos de congregación</h2>
+<div class="row"><div><label for="congName">Nombre de la congregación</label><input id="congName" placeholder="Nombre"></div><div><label for="congNumber">Número (opcional)</label><input id="congNumber" placeholder="Número"></div></div>
+<label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre">
+<div class="actions"><button class="btn" id="saveCong">Guardar datos</button></div>
+</div>
+<div id="respaldo" class="tab hidden">
+<h2>Copias de seguridad</h2>
+<p>Los datos se guardan en este navegador. Exporta un archivo JSON para conservarlos o trasladarlos a otro dispositivo.</p>
+<div class="actions"><button class="btn" id="exportJson">Exportar JSON</button><label class="btn secondary" style="display:inline-block">Importar JSON<input id="importJson" type="file" accept="application/json" hidden></label></div>
+<div class="notice">No borres los datos del navegador sin antes exportar una copia. GitHub Pages publica la aplicación, pero no sincroniza los datos entre dispositivos.</div>
+</div>
+</section>
+</div>
+</main>
+<footer>Herramienta personal de organización. Verifica todas las asignaciones y los datos con el material semanal oficial.</footer>
+<script>
+if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+const KEY='vidaMinisterio_app_v1';
+const defaults=[
+ ['TESOROS DE LA BIBLIA','Discurso','10 min'],['TESOROS DE LA BIBLIA','Busquemos perlas escondidas','10 min'],['TESOROS DE LA BIBLIA','Lectura de la Biblia','4 min'],
+ ['SEAMOS MEJORES MAESTROS','Primera conversación','3 min'],['SEAMOS MEJORES MAESTROS','Revisita','4 min'],['SEAMOS MEJORES MAESTROS','Curso bíblico','5 min'],
+ ['NUESTRA VIDA CRISTIANA','Necesidades de la congregación','15 min'],['NUESTRA VIDA CRISTIANA','Estudio bíblico de la congregación','30 min']
+];
+let parts=[],view='official';
+const $=id=>document.getElementById(id);
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:{},programs:[]}}catch{return {congregation:{},programs:[]}}}
+let db=load();
+function persist(){localStorage.setItem(KEY,JSON.stringify(db))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',notes:''}){parts.push({...data,id:crypto.randomUUID()});renderParts()}
+function renderParts(){
+ $('parts').innerHTML=parts.map((p,i)=>`<div class="part" data-id="${p.id}">
+ <div class="part-top"><span class="part-title">Parte ${i+1}</span><button class="btn danger no-print" data-remove="${p.id}">Eliminar</button></div>
+ <label>Sección</label><input data-field="section" value="${esc(p.section)}" placeholder="Ej.: TESOROS DE LA BIBLIA">
+ <label>Título / asignación</label><input data-field="title" value="${esc(p.title)}">
+ <div class="row"><div><label>Duración</label><input data-field="duration" value="${esc(p.duration)}" placeholder="5 min"></div><div><label>Estudiante / participante</label><input data-field="student" value="${esc(p.student)}"></div></div>
+ <label>Ayudante (si corresponde)</label><input data-field="assistant" value="${esc(p.assistant)}">
+ <label>Referencia / notas</label><textarea data-field="notes">${esc(p.notes)}</textarea></div>`).join('');
+ $('parts').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{let card=el.closest('.part'),p=parts.find(x=>x.id===card.dataset.id);p[el.dataset.field]=el.value});
+ $('parts').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{parts=parts.filter(p=>p.id!==b.dataset.remove);renderParts()});
+}
+$('addPart').onclick=()=>addPart();
+$('readPdf').onclick=async()=>{
+ const file=$('pdfFile').files[0];if(!file){$('status').textContent='Selecciona primero un archivo PDF.';return}
+ if(!window.pdfjsLib){$('status').textContent='No se pudo cargar el lector PDF. Comprueba tu conexión a internet.';return}
+ $('status').textContent='Leyendo PDF...';$('rawText').value='';
+ try{const buf=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:buf}).promise;let text='';
+ for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();text+=`\\n--- Página ${n} ---\\n`+content.items.map(x=>x.str).join(' ')+'\\n'}
+ $('rawText').value=text.trim();$('status').textContent=$('rawText').value.length?`Lectura terminada: ${pdf.numPages} páginas. Revisa el texto antes de detectar las partes.`:'El PDF no contiene texto seleccionable. Es posible que sea un escaneo; esta versión todavía no incluye OCR.'}
+ catch(e){$('status').textContent='No se pudo leer el PDF: '+e.message}
+};
+$('clearPdf').onclick=()=>{$('pdfFile').value='';$('rawText').value='';$('status').textContent=''};
+$('detect').onclick=()=>{
+ const t=$('rawText').value;if(!t.trim()){alert('Primero importa un PDF o pega su texto.');return}
+ const lines=t.split(/\n|(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).map(x=>x.trim()).filter(Boolean);
+ const sections=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
+ let found=[];
+ for(let i=0;i<lines.length;i++){let line=lines[i],upper=line.toUpperCase();if(sections.some(s=>upper.includes(s))){let section=sections.find(s=>upper.includes(s));let title=lines.slice(i+1,i+3).filter(x=>!x.startsWith('---')).join(' ').slice(0,180);found.push({section,title,duration:'',student:'',assistant:'',notes:''})}}
+ if(!found.length){alert('No se detectaron encabezados conocidos. Puedes agregar las partes manualmente y usar el texto extraído como referencia.');return}
+ parts=found.map(p=>({...p,id:crypto.randomUUID()}));renderParts();showTab('programa');alert(`Se detectaron ${found.length} posibles encabezados. Comprueba y completa cada parte.`);
+};
+$('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
+$('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
+function buildPrint(){const c=db.congregation||{};const title=view==='official'?'Programa de la reunión Vida y Ministerio Cristianos':'Programa semanal';return `<div class="print-head"><h1>${esc(title)}</h1><h2>${esc(c.name||'Congregación')}${c.number?' · '+esc(c.number):''}</h2><p><b>Fecha:</b> ${esc($('meetingDate').value)} &nbsp; <b>Horario:</b> ${esc($('meetingDay').value)}</p><h3>${esc($('weekTheme').value)}</h3></div><table><thead><tr><th>Sección</th><th>Parte</th><th>Duración</th><th>Participante</th><th>Ayudante</th><th>Notas / referencias</th></tr></thead><tbody>${parts.map(p=>`<tr><td>${esc(p.section)}</td><td>${esc(p.title)}</td><td>${esc(p.duration)}</td><td>${esc(p.student)}</td><td>${esc(p.assistant)}</td><td>${esc(p.notes)}</td></tr>`).join('')}</tbody></table>`}
+$('officialView').onclick=()=>{view='official';alert('Se usará el encabezado de programa formal al imprimir.')};
+$('customView').onclick=()=>{view='custom';alert('Se usará el encabezado personalizado al imprimir.')};
+$('printProgram').onclick=()=>{const w=window.open('','_blank');if(!w){alert('Permite las ventanas emergentes para imprimir.');return}w.document.write(`<html><head><title>Programa Vida y Ministerio</title><style>body{font:12px Arial;padding:24px;color:#222}h1{font-size:21px}h2{font-size:16px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #777;padding:7px;text-align:left}th{background:#eee}@page{size:A4;margin:15mm}</style></head><body>${buildPrint()}</body></html>`);w.document.close();w.focus();w.print()};
+$('exportJson').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='respaldo-vida-ministerio.json';a.click();URL.revokeObjectURL(a.href)};
+$('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!('programs'in d||'congregation'in d))throw Error('Formato no reconocido');if(!confirm('La importación reemplazará los datos guardados en este navegador. ¿Continuar?'))return;db=d;persist();$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';alert('Respaldo importado.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
+$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';
+if(!parts.length)defaults.forEach(([section,title,duration])=>addPart({section,title,duration,student:'',assistant:'',notes:''}));
+</script>
+</body></html>
