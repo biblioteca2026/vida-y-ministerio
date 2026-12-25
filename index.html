@@ -34,18 +34,12 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 </head>
 <body>
 <header><h1>Vida y Ministerio</h1><p>Programador semanal de reuniones · Importación directa de archivos JWPUB</p></header>
-<section id="loginPanel" class="panel" style="max-width:460px;margin:38px auto;padding:24px">
-<h2>Acceso a Vida y Ministerio</h2>
-<p class="hint">Inicia sesión con la cuenta que el administrador te proporcionó.</p>
-<label for="loginEmail">Correo electrónico</label><input id="loginEmail" type="email" autocomplete="username" required>
-<label for="loginPassword">Contraseña</label><input id="loginPassword" type="password" autocomplete="current-password" required>
-<div class="actions"><button class="btn" id="loginButton">Iniciar sesión</button><button class="btn secondary hidden" id="logoutButton">Cerrar sesión</button></div>
-<p id="authStatus" role="status" class="hint"></p>
-</section>
-<main id="appMain" class="hidden">
+<main id="appMain">
+<div class="layout">
 <div class="layout">
 <nav class="no-print" aria-label="Secciones">
-<button class="active" data-tab="importar">1. Importar cuaderno JWPUB</button>
+<button class="active" data-tab="acceso">Acceso a Vida y Ministerio</button>
+<button data-tab="importar">1. Importar cuaderno JWPUB</button>
 <button data-tab="programa">2. Revisar programa</button>
 <button data-tab="congregacion">3. Congregación</button>
 <button data-tab="respaldo">4. Copias de seguridad</button>
@@ -54,7 +48,17 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 </nav>
 <section class="panel">
 <datalist id="publisherNames"></datalist>
-<div id="importar" class="tab">
+<div id="acceso" class="tab">
+<div id="loginPanel">
+<h2>Acceso a Vida y Ministerio</h2>
+<p class="hint">Inicia sesión con la cuenta que el administrador te proporcionó.</p>
+<label for="loginEmail">Correo electrónico</label><input id="loginEmail" type="email" autocomplete="username" required>
+<label for="loginPassword">Contraseña</label><input id="loginPassword" type="password" autocomplete="current-password" required>
+<div class="actions"><button class="btn" id="loginButton">Iniciar sesión</button><button class="btn secondary hidden" id="logoutButton">Cerrar sesión</button></div>
+<p id="authStatus" role="status" class="hint"></p>
+</div>
+</div>
+<div id="importar" class="tab hidden">
 <h2>Importar cuaderno JWPUB</h2>
 <p>Selecciona el archivo de la Guía de actividades descargado desde JW Library. El programa leerá la base de datos interna y recuperará el contenido de cada semana.</p>
 <div class="notice"><b>Formato recomendado:</b> .jwpub. La aplicación procesa el archivo localmente en tu navegador. No se envía a ningún servidor. Revisa las asignaciones antes de guardarlas o imprimirlas.</div>
@@ -160,7 +164,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:
 let db=load();db.publishers=db.publishers||[];
 function persist(){localStorage.setItem(KEY,JSON.stringify(db))}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
+function showTab(id){if(!currentUser&&id!=='acceso'){id='acceso';setAuthMessage('Primero inicia sesión para acceder a las demás secciones.')}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',notes:''}){parts.push({...data,id:crypto.randomUUID()});renderParts()}
 function renderParts(){
@@ -368,7 +372,7 @@ function refreshFromCloud(data){
 function connectCloud(user){
  currentUser=user;const admin=user.uid===ADMIN_UID;
  $('loginPanel').querySelector('#loginButton').classList.add('hidden');$('logoutButton').classList.remove('hidden');
- $('appMain').classList.remove('hidden');setReadOnlyMode(!admin);
+ $('appMain').classList.remove('hidden');setReadOnlyMode(!admin);showTab('importar');
  setAuthMessage(admin?'Sesión de administrador. Puedes editar y guardar los datos.':'Sesión de consulta. Los cambios están deshabilitados.');
  const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
  if(stopCloudListener)stopCloudListener();
@@ -398,7 +402,7 @@ try{
    if(user){connectCloud(user);}
    else{
      currentUser=null;cloudReady=false;if(stopCloudListener){stopCloudListener();stopCloudListener=null;}
-     $('appMain').classList.add('hidden');setReadOnlyMode(false);$('loginButton').classList.remove('hidden');$('logoutButton').classList.add('hidden');
+     $('appMain').classList.remove('hidden');setReadOnlyMode(false);$('loginButton').classList.remove('hidden');$('logoutButton').classList.add('hidden');showTab('acceso');
      setAuthMessage('Ingresa con tu cuenta autorizada.');
    }
  });
