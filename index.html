@@ -374,7 +374,8 @@ const firebaseConfig = {
   appId: "1:612800134564:web:f37118f0f8a31c9d5d1531",
   measurementId: "G-9B6L5NNGJE"
 };
-const ADMIN_UID='63PEiJPNIpXZ19jp0CLztQlaG7G2';
+const ADMIN_UIDS=['63PEiJPNIpXZ19jp0CLztQlaG7G2','rpOikJVvI2M8cxtLoxoncRFDGJs2'];
+function isAdminUser(user){return !!user && ADMIN_UIDS.includes(user.uid);}
 let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null;
 const authStatus=$('authStatus');
 function setAuthMessage(message){authStatus.textContent=message||'';}
@@ -395,7 +396,7 @@ function refreshFromCloud(data){
  refreshPublisherOptions();renderPublishers();renderBoard();
 }
 function connectCloud(user){
- currentUser=user;const admin=user.uid===ADMIN_UID;
+ currentUser=user;const admin=isAdminUser(user);
  $('loginPanel').querySelector('#loginButton').classList.add('hidden');$('logoutButton').classList.remove('hidden');
  $('appMain').classList.remove('hidden');setReadOnlyMode(!admin);showTab('importar');
  setAuthMessage(admin?'Sesión de administrador. Puedes editar y guardar los datos.':'Sesión de consulta. Los cambios están deshabilitados.');
@@ -413,7 +414,7 @@ function connectCloud(user){
 // Reemplaza el guardado local por guardado local + nube para el administrador.
 persist=function(){
  const serialized=JSON.stringify(db);localStorage.setItem(KEY,serialized);
- if(!currentUser||currentUser.uid!==ADMIN_UID||!cloudReady)return;
+ if(!isAdminUser(currentUser)||!cloudReady)return;
  if(serialized.length>900000){setAuthMessage('Los datos superan el tamaño seguro de este documento. No se enviaron a Firebase.');return;}
  cloudWriting=true;
  firebase.firestore().collection('vidaMinisterio').doc('main').set({data:JSON.parse(serialized),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid})
