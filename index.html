@@ -138,12 +138,25 @@ function normalizeOcrLine(line){
 }
 function normalizeOcrText(s){return (s||'').split(/\r?\n/).map(normalizeOcrLine).join('\n')}
 function detectWeekPages(raw){
+ // Los PDF del cuaderno pueden separar cada letra o número con espacios:
+ // "1 - 7 DE M A R Z O EZE QUIEL". Para detectar fechas usamos una
+ // copia compacta del texto, sin alterar el contenido original de las páginas.
  const chunks=raw.split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1),starts=[];
- const dateRe=/(\d{1,2})\s*-\s*(\d{1,2})\s+DE\s+([A-ZÁÉÍÓÚÜÑ]+)(?:\s+DE\s+(\d{4}))?/;
  for(let i=0;i<chunks.length;i++){
-  const n=cleanText(normalizeOcrText(chunks[i]));
-  const m=n.match(dateRe);
-  if(m && /EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS/.test(n))starts.push({index:i,date:`${m[1]}-${m[2]} DE ${m[3]}${m[4]?' DE '+m[4]:''}`});
+  const normalized=cleanText(normalizeOcrText(chunks[i]));
+  const compact=normalized.replace(/[^A-Z0-9]/g,'');
+  const month='ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE';
+  const dateMatch=compact.match(new RegExp('(\\d{2,4})DE('+month+')'));
+  const extendedMatch=compact.match(new RegExp('(\\d{1,2})DE('+month+')A(\\d{1,2})DE('+month+')'));
+  let rangeDays=null;
+  if(dateMatch){const digits=dateMatch[1];for(let cut=1;cut<digits.length;cut++){const a=Number(digits.slice(0,cut)),b=Number(digits.slice(cut));if(a>=1&&a<=31&&b>=1&&b<=31){rangeDays=[a,b];break}}}
+  const hasBibleBook=/(EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS)/.test(compact);
+  if((rangeDays||extendedMatch)&&hasBibleBook){
+   let date='';
+   if(extendedMatch) date=`${extendedMatch[1]} DE ${extendedMatch[2]} A ${extendedMatch[3]} DE ${extendedMatch[4]}`;
+   else date=`${rangeDays[0]}-${rangeDays[1]} DE ${dateMatch[2]}`;
+   starts.push({index:i,date});
+  }
  }
  return starts.map((w,j)=>({date:w.date,pages:chunks.slice(w.index,starts[j+1]?.index??chunks.length)}));
 }
