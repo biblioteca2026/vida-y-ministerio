@@ -376,7 +376,7 @@ const firebaseConfig = {
 };
 const ADMIN_UIDS=['63PEiJPNIpXZ19jp0CLztQlaG7G2','rpOikJVvI2M8cxtLoxoncRFDGJs2'];
 function isAdminUser(user){return !!user && ADMIN_UIDS.includes(user.uid);}
-let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null;
+let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null, cloudRevision=0;
 const authStatus=$('authStatus');
 function setAuthMessage(message){authStatus.textContent=message||'';}
 function setReadOnlyMode(readOnly){
@@ -403,24 +403,45 @@ function connectCloud(user){
  const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
  if(stopCloudListener)stopCloudListener();
  stopCloudListener=docRef.onSnapshot(async snap=>{
-   if(snap.exists){refreshFromCloud(snap.data().data||{});}
+   if(snap.exists){
+     const cloudData=snap.data();cloudRevision=Number(cloudData.revision||0);
+     // La transacción propia ya está actualizando la nube; no reemplazar el formulario durante el guardado.
+     if(!cloudWriting)refreshFromCloud(cloudData.data||{});
+     setAuthMessage('Conectado. Sincronización activa. Revisión '+cloudRevision+'.');
+   }
    else if(admin){
-     try{await docRef.set({data:db,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:user.uid});setAuthMessage('Conexión lista. Se inició la base de datos en la nube con los datos locales existentes.');}
+     try{await docRef.set({data:db,revision:1,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:user.uid});cloudRevision=1;setAuthMessage('Conexión lista. Se inició la base de datos en la nube.');}
      catch(e){setAuthMessage('No se pudo iniciar la base de datos: '+e.message);}
    } else {refreshFromCloud({congregation:{},programs:[],publishers:[]});setAuthMessage('Todavía no hay datos en la nube. El administrador debe iniciar la base de datos.');}
  },err=>setAuthMessage('Error al leer Firebase: '+err.message));
  cloudReady=true;
 }
-// Reemplaza el guardado local por guardado local + nube para el administrador.
+// Escritura con control optimista de versión: si otro administrador guardó primero,
+// se rechaza la escritura antigua en lugar de sobrescribir sus cambios.
 persist=function(){
  const serialized=JSON.stringify(db);localStorage.setItem(KEY,serialized);
  if(!isAdminUser(currentUser)||!cloudReady)return;
  if(serialized.length>900000){setAuthMessage('Los datos superan el tamaño seguro de este documento. No se enviaron a Firebase.');return;}
- cloudWriting=true;
- firebase.firestore().collection('vidaMinisterio').doc('main').set({data:JSON.parse(serialized),updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid})
- .then(()=>setAuthMessage('Guardado en Firebase correctamente.'))
- .catch(e=>setAuthMessage('Error al guardar en Firebase: '+e.message))
- .finally(()=>{cloudWriting=false;});
+ if(cloudWriting){setAuthMessage('Hay un guardado en curso. Espera a que termine.');return;}
+ cloudWriting=true;const expectedRevision=cloudRevision;const payload=JSON.parse(serialized);
+ const docRef=firebase.firestore().collection('vidaMinisterio').doc('main');
+ firebase.firestore().runTransaction(async tx=>{
+   const snap=await tx.get(docRef);
+   const current=snap.exists?Number(snap.data().revision||0):0;
+   if(current!==expectedRevision){
+     const err=new Error('CONCURRENT_EDIT');err.latest=snap.exists?snap.data():null;throw err;
+   }
+   const next=current+1;
+   tx.set(docRef,{data:payload,revision:next,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentUser.uid});
+   return next;
+ }).then(next=>{cloudRevision=next;setAuthMessage('Guardado en Firebase. Revisión '+next+'.');})
+ .catch(e=>{
+   if(e.message==='CONCURRENT_EDIT'){
+     if(e.latest){cloudRevision=Number(e.latest.revision||0);refreshFromCloud(e.latest.data||{});}
+     setAuthMessage('Conflicto detectado: otro administrador guardó cambios primero. Se cargó la versión más reciente; vuelve a aplicar tu modificación para no perder datos.');
+     alert('Se detectó un cambio simultáneo. Para proteger los datos, no se sobrescribió la versión del otro administrador. Se cargó la versión más reciente. Vuelve a aplicar tu cambio.');
+   } else setAuthMessage('Error al guardar en Firebase: '+e.message);
+ }).finally(()=>{cloudWriting=false;});
 };
 try{
  if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
