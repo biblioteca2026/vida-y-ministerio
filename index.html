@@ -25,6 +25,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto;gap:4px;padding:8px}nav button{white-space:nowrap;width:auto}.row{grid-template-columns:1fr}}
 @media print{body{background:white}.no-print,header,nav,.screen-only{display:none!important}main{margin:0;max-width:none;padding:0}.layout{display:block}.panel{border:0;box-shadow:none;padding:0}.print-head{display:block!important}table{font-size:11px}th,td{padding:6px}}
 #publisherList{overflow-x:auto}#publisherList table{width:100%;border-collapse:collapse}.btn.danger{background:#9b3030;color:white}.btn.secondary{background:#eaf0f6;color:#203f60}
+fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}fieldset.pub-functions legend{font-weight:700;color:var(--navy);padding:0 6px}.pub-function-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}.pub-function-grid label{display:flex;align-items:center;gap:8px;margin:3px 0;font-weight:500;font-size:14px}.pub-function-grid input{width:auto;margin:0;accent-color:var(--blue)}@media(max-width:760px){.pub-function-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -88,11 +89,22 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
  <div><label for="pubName">Nombre y apellidos</label><input id="pubName" placeholder="Nombre del publicador"></div>
  <div><label for="pubGroup">Grupo</label><input id="pubGroup" placeholder="Ej.: Grupo 1"></div>
 </div>
-<label for="pubFunctions">Funciones / asignaciones</label>
-<input id="pubFunctions" list="functionOptions" placeholder="Ej.: Presidente, oración, lectura, estudiante">
-<datalist id="functionOptions">
- <option value="Presidente"><option value="Oración"><option value="Estudiante"><option value="Ayudante"><option value="Conductor"><option value="Lector"><option value="Conductor/Lector"><option value="Discurso"><option value="Tesoros de la Biblia"><option value="Seamos mejores maestros"><option value="Nuestra vida cristiana">
-</datalist>
+<fieldset class="pub-functions">
+ <legend>Funciones / asignaciones</legend>
+ <div class="pub-function-grid">
+  <label><input type="checkbox" data-pub-function value="Presidente"> Presidente</label>
+  <label><input type="checkbox" data-pub-function value="Oración"> Oración</label>
+  <label><input type="checkbox" data-pub-function value="Estudiante"> Estudiante</label>
+  <label><input type="checkbox" data-pub-function value="Ayudante"> Ayudante</label>
+  <label><input type="checkbox" data-pub-function value="Conductor"> Conductor</label>
+  <label><input type="checkbox" data-pub-function value="Lector"> Lector</label>
+  <label><input type="checkbox" data-pub-function value="Conductor/Lector"> Conductor/Lector</label>
+  <label><input type="checkbox" data-pub-function value="Discurso"> Discurso</label>
+  <label><input type="checkbox" data-pub-function value="Tesoros de la Biblia"> Tesoros de la Biblia</label>
+  <label><input type="checkbox" data-pub-function value="Seamos mejores maestros"> Seamos mejores maestros</label>
+  <label><input type="checkbox" data-pub-function value="Nuestra vida cristiana"> Nuestra vida cristiana</label>
+ </div>
+</fieldset>
 <label for="pubNotes">Observaciones</label><textarea id="pubNotes" placeholder="Información adicional (opcional)"></textarea>
 <div class="actions"><button class="btn" id="savePublisher">Guardar publicador</button><button class="btn secondary" id="cancelPublisher" type="button">Cancelar edición</button></div>
 <input type="hidden" id="pubEditId">
@@ -208,15 +220,23 @@ $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('c
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
 
 let editingPublisherId=null;
+function selectedPublisherFunctions(){
+ return [...document.querySelectorAll('[data-pub-function]:checked')].map(x=>x.value);
+}
+function setPublisherFunctions(values){
+ const list=Array.isArray(values)?values:String(values||'').split(',').map(x=>x.trim()).filter(Boolean);
+ document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=list.includes(x.value));
+}
 function clearPublisherForm(){
- ['pubName','pubGroup','pubFunctions','pubNotes','pubEditId'].forEach(id=>$(id).value='');
+ ['pubName','pubGroup','pubNotes','pubEditId'].forEach(id=>$(id).value='');
+ setPublisherFunctions([]);
  editingPublisherId=null;$('savePublisher').textContent='Guardar publicador';
 }
 function renderPublishers(){
  const q=($('pubSearch').value||'').trim().toLowerCase(),g=($('pubFilterGroup').value||'').trim().toLowerCase();
  const arr=(db.publishers||[]).filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!g||(p.group||'').toLowerCase().includes(g))).sort((a,b)=>a.name.localeCompare(b.name,'es'));
- $('publisherList').innerHTML=arr.length?`<table class="board-table"><thead><tr><th>Publicador</th><th>Grupo</th><th>Funciones</th><th>Observaciones</th><th class="no-print">Acciones</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.group||'')}</td><td>${esc(p.functions||'')}</td><td>${esc(p.notes||'')}</td><td class="no-print"><button class="btn secondary" data-edit-pub="${p.id}">Editar</button> <button class="btn danger" data-del-pub="${p.id}">Eliminar</button></td></tr>`).join('')}</tbody></table>`:'<p class="hint">No hay publicadores registrados.</p>';
- $('publisherList').querySelectorAll('[data-edit-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.editPub);if(!p)return;$('pubName').value=p.name;$('pubGroup').value=p.group||'';$('pubFunctions').value=p.functions||'';$('pubNotes').value=p.notes||'';$('pubEditId').value=p.id;editingPublisherId=p.id;$('savePublisher').textContent='Guardar cambios';window.scrollTo({top:0,behavior:'smooth'});});
+ $('publisherList').innerHTML=arr.length?`<table class="board-table"><thead><tr><th>Publicador</th><th>Grupo</th><th>Funciones</th><th>Observaciones</th><th class="no-print">Acciones</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.group||'')}</td><td>${esc((Array.isArray(p.functions)?p.functions:String(p.functions||'').split(',').filter(Boolean)).join(', '))}</td><td>${esc(p.notes||'')}</td><td class="no-print"><button class="btn secondary" data-edit-pub="${p.id}">Editar</button> <button class="btn danger" data-del-pub="${p.id}">Eliminar</button></td></tr>`).join('')}</tbody></table>`:'<p class="hint">No hay publicadores registrados.</p>';
+ $('publisherList').querySelectorAll('[data-edit-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.editPub);if(!p)return;$('pubName').value=p.name;$('pubGroup').value=p.group||'';setPublisherFunctions(p.functions);$('pubNotes').value=p.notes||'';$('pubEditId').value=p.id;editingPublisherId=p.id;$('savePublisher').textContent='Guardar cambios';window.scrollTo({top:0,behavior:'smooth'});});
  $('publisherList').querySelectorAll('[data-del-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.delPub);if(!p)return;if(confirm('¿Eliminar a '+p.name+' de la lista de publicadores?')){db.publishers=db.publishers.filter(x=>x.id!==p.id);persist();renderPublishers();refreshPublisherOptions();}});
 }
 function refreshPublisherOptions(){
@@ -224,7 +244,7 @@ function refreshPublisherOptions(){
 }
 $('savePublisher').onclick=()=>{
  const name=$('pubName').value.trim();if(!name){alert('Escribe el nombre del publicador.');$('pubName').focus();return;}
- const item={id:editingPublisherId||crypto.randomUUID(),name,group:$('pubGroup').value.trim(),functions:$('pubFunctions').value.trim(),notes:$('pubNotes').value.trim()};
+ const item={id:editingPublisherId||crypto.randomUUID(),name,group:$('pubGroup').value.trim(),functions:selectedPublisherFunctions(),notes:$('pubNotes').value.trim()};
  db.publishers=db.publishers||[];const i=db.publishers.findIndex(x=>x.id===item.id);if(i>=0)db.publishers[i]=item;else db.publishers.push(item);
  persist();clearPublisherForm();renderPublishers();refreshPublisherOptions();alert('Publicador guardado correctamente.');
 };
