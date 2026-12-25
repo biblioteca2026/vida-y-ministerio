@@ -45,7 +45,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <div id="status" role="status"></div>
 <label for="rawText">Texto extraído (puedes corregirlo)</label><textarea id="rawText" placeholder="El texto extraído aparecerá aquí..."></textarea>
 <div class="actions"><button class="btn" id="detect">Detectar partes</button></div>
-<p class="hint">La detección automática es una ayuda inicial; no sustituye la verificación del programa semanal.</p>
+<p class="hint">El cuaderno de marzo-abril de 2027 usa diseño de dos columnas y encabezados gráficos. Esta versión reconstruye líneas por posición y detecta partes numeradas; revisa siempre el resultado.</p>
 </div>
 <div id="programa" class="tab hidden">
 <h2>Programa semanal</h2>
@@ -109,19 +109,42 @@ $('readPdf').onclick=async()=>{
  if(!window.pdfjsLib){$('status').textContent='No se pudo cargar el lector PDF. Comprueba tu conexión a internet.';return}
  $('status').textContent='Leyendo PDF...';$('rawText').value='';
  try{const buf=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:buf}).promise;let text='';
- for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();text+=`\\n--- Página ${n} ---\\n`+content.items.map(x=>x.str).join(' ')+'\\n'}
+ for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();let rows={};for(const item of content.items){if(!item.str||!item.str.trim())continue;const y=Math.round(item.transform?.[5]||0);(rows[y]??=[]).push({x:item.transform?.[4]||0,str:item.str.trim()})}const pageText=Object.keys(rows).map(Number).sort((a,b)=>b-a).map(y=>rows[y].sort((a,b)=>a.x-b.x).map(z=>z.str).join(' ')).join('\\n');text+=`\\n--- Página ${n} ---\\n`+pageText+'\\n'}
  $('rawText').value=text.trim();$('status').textContent=$('rawText').value.length?`Lectura terminada: ${pdf.numPages} páginas. Revisa el texto antes de detectar las partes.`:'El PDF no contiene texto seleccionable. Es posible que sea un escaneo; esta versión todavía no incluye OCR.'}
  catch(e){$('status').textContent='No se pudo leer el PDF: '+e.message}
 };
 $('clearPdf').onclick=()=>{$('pdfFile').value='';$('rawText').value='';$('status').textContent=''};
+function cleanText(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[˘]/g,' ').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').toUpperCase().trim()}
+function detectWeekPages(raw){
+ const pages=raw.split(/---\s*PAGINA\s+\d+\s*---/i).slice(1),out=[];
+ for(let pi=0;pi<pages.length;pi++){
+  const n=cleanText(pages[pi]);
+  const date=(n.match(/(?:\d{1,2}(?:\s+DE\s+[A-Z]+)?\s+A\s+\d{1,2}\s+DE\s+[A-Z]+|\d{1,2}\s*-\s*\d{1,2}\s+DE\s+[A-Z]+)(?:\s+DE\s+\d{4})?/i)||[])[0]||'';
+  if(date && /TESOROS|SEAMOS|NUESTRA VIDA|EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN/.test(n))out.push({date,page:pi+1});
+ }
+ return out;
+}
 $('detect').onclick=()=>{
- const t=$('rawText').value;if(!t.trim()){alert('Primero importa un PDF o pega su texto.');return}
- const lines=t.split(/\n|(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).map(x=>x.trim()).filter(Boolean);
+ const raw=$('rawText').value;if(!raw.trim()){alert('Primero importa un PDF o pega su texto.');return}
+ const n=cleanText(raw);
  const sections=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
+ const present=sections.filter(x=>n.includes(x));
  let found=[];
- for(let i=0;i<lines.length;i++){let line=lines[i],upper=line.toUpperCase();if(sections.some(s=>upper.includes(s))){let section=sections.find(s=>upper.includes(s));let title=lines.slice(i+1,i+3).filter(x=>!x.startsWith('---')).join(' ').slice(0,180);found.push({section,title,duration:'',student:'',assistant:'',notes:''})}}
- if(!found.length){alert('No se detectaron encabezados conocidos. Puedes agregar las partes manualmente y usar el texto extraído como referencia.');return}
- parts=found.map(p=>({...p,id:crypto.randomUUID()}));renderParts();showTab('programa');alert(`Se detectaron ${found.length} posibles encabezados. Comprueba y completa cada parte.`);
+ // Numeración habitual del cuaderno: 1-3 Tesoros, 4-6/7 Maestros y las partes restantes Vida cristiana.
+ const re=/(?:^|\s)(\d{1,2})\.\s*([\s\S]{1,260}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gim;
+ for(const m of raw.matchAll(re)){
+  const num=Number(m[1]);if(num<1||num>9)continue;
+  const section=num<=3?sections[0]:(num<=6?sections[1]:sections[2]);
+  const title=m[2].replace(/\s+/g,' ').replace(/^[\s:.-]+|[\s:.-]+$/g,'').slice(0,220);
+  if(!title||/CANCION|ORACION|PALABRAS DE INTRODUCCION|PALABRAS DE CONCLUSION/i.test(title))continue;
+  found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
+ }
+ const seen=new Set();found=found.filter(x=>{const k=cleanText(x.section+'|'+x.title);if(seen.has(k))return false;seen.add(k);return true});
+ if(!found.length){for(const section of present)found.push({section,title:'',duration:'',student:'',assistant:'',notes:'Completar según el cuaderno original.'})}
+ if(!found.length){alert('No se reconocieron partes con suficiente confianza. Revisa el texto extraído y agrega las partes manualmente.');return}
+ parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();showTab('programa');
+ const weeks=detectWeekPages(raw);
+ alert(`Se detectaron ${found.length} posibles partes y ${weeks.length} páginas con encabezados semanales. La numeración se usó como orientación para clasificar las secciones. Revisa todos los datos antes de guardar.`);
 };
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
