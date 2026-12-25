@@ -349,6 +349,16 @@ function boardPrograms(){
 }
 function boardInput(p,key,value,kind='text',partIndex=''){return `<input class="board-edit" type="${kind}" value="${esc(value||'')}" data-board-index="${p._dbIndex}" data-board-key="${key}" ${partIndex!==''?`data-part-index="${partIndex}"`:''} aria-label="Editar nombre de publicador: ${esc(key)}" title="Editar nombre del publicador">`; }
 function boardText(value){return `<span class="board-static">${esc(value||'')}</span>`;}
+function boardWeekDateLabel(dateValue){
+ const match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateValue||'');
+ if(!match)return dateValue||'';
+ const year=Number(match[1]),monthIndex=Number(match[2])-1,day=Number(match[3]);
+ const first=Math.floor((day-1)/7)*7+1;
+ const lastDay=new Date(year,monthIndex+1,0).getDate();
+ const last=Math.min(first+6,lastDay);
+ const monthName=new Date(year,monthIndex,1).toLocaleDateString('es',{month:'long'});
+ return `${first}-${last} de ${monthName}`;
+}
 function boardWeekMarkup(p){
  const m=p.meta||{}, ps=p.parts||[], groups=[
   {name:'TESOROS DE LA BIBLIA',color:'#28717a',symbol:'♢'},
@@ -359,7 +369,7 @@ function boardWeekMarkup(p){
  const numbered=ps.map((x,i)=>({...x,num:i+1,_partIndex:i}));
  const groupsHtml=groups.map(g=>{const items=numbered.filter(x=>x.section===g.name);if(!items.length)return '';return `<section class="bpgroup"><div class="bpgh"><span class="bpicon" style="background:${g.color}">${g.symbol}</span><b style="color:${g.color}">${g.name}</b></div>${items.map(x=>`<div class="bpitem"><div class="bpdesc"><span class="bpdot" style="background:${g.color}"></span><b>${x.num}. ${boardText(x.title)} (${boardText(x.duration)})</b></div>${((/NUESTRA VIDA CRISTIANA/i.test(x.section)&&/Estudio bíblico/i.test(x.title))?field('Conductor:',m.conductor||'','meta.conductor')+field('Lector:',m.reader||'','meta.reader'):field((/TESOROS DE LA BIBLIA/i.test(x.section)&&/Lectura de la Biblia/i.test(x.title)||/SEAMOS MEJORES MAESTROS/i.test(x.section))?'Estudiante:':'',x.student||'','student',x._partIndex))}</div>`).join('')}</section>`}).join('');
  const other=numbered.filter(x=>!groups.some(g=>g.name===x.section));
- return `<article class="board-week"><div class="bphead"><div><b>${boardText(p.date||'')}</b> ${boardText(p.theme||'')}<div class="bpline">Canción ${boardText(m.songOpening||'')}</div><div class="bpline">Palabras de introducción (1 mins.)</div></div><div class="bpheadfields">${field('Presidente:',m.president||'','meta.president')}${field('Oración:',m.openingPrayer||'','meta.openingPrayer')}</div></div>${groupsHtml}${other.map(x=>`<div class="bpitem"><div class="bpdesc"><span class="bpdot"></span><b>${x.num}. ${boardText(x.title)} (${boardText(x.duration)})</b></div>${field('Estudiante:',x.student||'','student',x._partIndex)}</div>`).join('')}<div class="bpmiddle">Canción ${boardText(m.songMiddle||'')}</div><div class="bpclosing"><b>Palabras de conclusión (3 mins.) | Canción ${boardText(m.songClosing||'')}</b>${field('Oración:',m.closingPrayer||'','meta.closingPrayer')}</div></article>`;
+ return `<article class="board-week"><div class="bphead"><div><b>${boardText(boardWeekDateLabel(p.date))}</b> | ${boardText(p.theme||'')}<div class="bpline">Canción ${boardText(m.songOpening||'')}</div><div class="bpline">Palabras de introducción (1 mins.)</div></div><div class="bpheadfields">${field('Presidente:',m.president||'','meta.president')}${field('Oración:',m.openingPrayer||'','meta.openingPrayer')}</div></div>${groupsHtml}${other.map(x=>`<div class="bpitem"><div class="bpdesc"><span class="bpdot"></span><b>${x.num}. ${boardText(x.title)} (${boardText(x.duration)})</b></div>${field('Estudiante:',x.student||'','student',x._partIndex)}</div>`).join('')}<div class="bpmiddle">Canción ${boardText(m.songMiddle||'')}</div><div class="bpclosing"><b>Palabras de conclusión (3 mins.) | Canción ${boardText(m.songClosing||'')}</b>${field('Oración:',m.closingPrayer||'','meta.closingPrayer')}</div></article>`;
 }
 function renderBoard(){const month=$('boardMonth').value,items=boardPrograms();if(!month){$('monthlyBoard').innerHTML='<p class="hint">Selecciona un mes para ver la programación.</p>';return;}if(!items.length){$('monthlyBoard').innerHTML='<div class="notice">No hay programas guardados para '+esc(monthLabel(month))+'. Guarda primero los programas semanales.</div>';return;}$('monthlyBoard').innerHTML=`<div class="board-month-title"><h3>${esc((db.congregation?.name||'CONGREGACIÓN').toUpperCase())}${db.congregation?.number?' · '+esc(db.congregation.number):''}</h3><p>PROGRAMACIÓN MENSUAL · ${esc(monthLabel(month).toUpperCase())}</p></div><div class="board-weeks">${items.map(boardWeekMarkup).join('')}</div>`;}
 $('monthlyBoard').addEventListener('change',e=>{const el=e.target.closest('[data-board-index]');if(!el)return;const p=db.programs[Number(el.dataset.boardIndex)];if(!p)return;const pi=el.dataset.partIndex,key=el.dataset.boardKey;if(pi!==undefined){p.parts=p.parts||[];if(!p.parts[Number(pi)])return;p.parts[Number(pi)][key]=el.value;}else if(key.startsWith('meta.')){p.meta=p.meta||{};p.meta[key.slice(5)]=el.value;}else p[key]=el.value;persist();renderBoard();});
