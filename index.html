@@ -45,7 +45,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <div id="status" role="status"></div>
 <label for="rawText">Texto extraído (puedes corregirlo)</label><textarea id="rawText" placeholder="El texto extraído aparecerá aquí..."></textarea>
 <div class="actions"><button class="btn" id="detect">Detectar partes</button></div>
-<p class="hint">El cuaderno de marzo-abril de 2027 usa diseño de dos columnas y encabezados gráficos. Esta versión reconstruye líneas por posición y detecta partes numeradas; revisa siempre el resultado.</p>
+<p class="hint">El lector separa las dos columnas usando la posición de cada elemento del PDF. El detector también intenta unir palabras partidas por la extracción; revisa siempre títulos, orden y duraciones con el cuaderno original.</p>
 </div>
 <div id="programa" class="tab hidden">
 <h2>Programa semanal</h2>
@@ -114,32 +114,54 @@ $('readPdf').onclick=async()=>{
  catch(e){$('status').textContent='No se pudo leer el PDF: '+e.message}
 };
 $('clearPdf').onclick=()=>{$('pdfFile').value='';$('rawText').value='';$('status').textContent=''};
-function cleanText(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[˘]/g,' ').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').toUpperCase().trim()}
+function cleanText(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[˘´`]/g,' ').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').toUpperCase().trim()}
+// Repara palabras partidas por la extracción del PDF: "P ro tege" -> "Protege".
+function normalizeOcrLine(line){
+ let t=(line||'').replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])[-‐‑]\s*$/,'$1').trim().replace(/\s+/g,' ');
+ const words=new Set(('protege corazón para que no se vuelva arrogante empecemos conversaciones hagamos revisitas lectura biblia busquemos perlas escondidas estudio bíblico congregación seamos pacientes tesoros mejores maestros nuestra vida cristiana Jehová Ezequiel marzo abril canción oración palabras introducción conclusión minutos min discurso predicación pública informal casa curso bíblico ofrece invitación conmemoración persona anterior visita semana actividad departamento local diseño construcción acuerdate juventud recuerda hacemos paciencia corazón arrogancia lectura semana ayudante estudiante').split(' '));
+ const a=t.split(' '),out=[];let i=0;
+ while(i<a.length){
+  if(/^\p{L}$/u.test(a[i])){
+   let joined=a[i],j=i+1;
+   while(j<a.length && /^\p{L}$/u.test(a[j])){joined+=a[j];j++}
+   if(j<a.length && /^[\p{L}]{2,3}$/u.test(a[j]) && joined.length<=2){joined+=a[j];j++}
+   out.push(joined);i=j;continue;
+  }
+  let best=null,bestEnd=i;
+  for(let end=i+1;end<=Math.min(a.length,i+5);end++){
+   const candidate=a.slice(i,end).join('').toLowerCase();
+   if(words.has(candidate)){best=candidate;bestEnd=end}
+  }
+  if(best){out.push(best);i=bestEnd}else{out.push(a[i]);i++}
+ }
+ return out.join(' ').replace(/\s+([,.!?;:])/g,'$1').replace(/\s+/g,' ').trim();
+}
+function normalizeOcrText(s){return (s||'').split(/\r?\n/).map(normalizeOcrLine).join('\n')}
 function detectWeekPages(raw){
- const chunks=raw.split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1);
- const starts=[];
+ const chunks=raw.split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1),starts=[];
+ const dateRe=/(\d{1,2})\s*-\s*(\d{1,2})\s+DE\s+([A-ZÁÉÍÓÚÜÑ]+)(?:\s+DE\s+(\d{4}))?/;
  for(let i=0;i<chunks.length;i++){
-  const n=cleanText(chunks[i]);
-  const m=n.match(/(\d{1,2}\s*(?:-|A)\s*\d{1,2}\s+DE\s+[A-Z]+(?:\s+DE\s+\d{4})?)/);
-  if(m && /EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS/.test(n))starts.push({index:i,date:m[1]});
+  const n=cleanText(normalizeOcrText(chunks[i]));
+  const m=n.match(dateRe);
+  if(m && /EZEQUIEL|SALMOS|MATEO|MARCOS|LUCAS|JUAN|HECHOS|ROMANOS|CORINTIOS|GALATAS|EFESIOS|FILIPENSES|COLOSENSES|TESALONICENSES|TIMOTEO|TITO|HEBREOS|SANTIAGO|PEDRO|APOCALIPSIS/.test(n))starts.push({index:i,date:`${m[1]}-${m[2]} DE ${m[3]}${m[4]?' DE '+m[4]:''}`});
  }
  return starts.map((w,j)=>({date:w.date,pages:chunks.slice(w.index,starts[j+1]?.index??chunks.length)}));
 }
 function sectionFor(num,title){
  const t=cleanText(title);
  if(num<=3)return 'TESOROS DE LA BIBLIA';
- if(/EMPECEMOS CONVERSACIONES|HAGAMOS REV[S]?ITAS|HAGAMOS DISCIPULOS|EXPLIQUEMOS NUESTRAS CREENCIAS|QUE DIRIAS|DISCURSO.*PRESIDENTE|PREDICACION|DE CASA EN CASA|PREDICACION INFORMAL|PREDICACION PUBLICA/.test(t))return 'SEAMOS MEJORES MAESTROS';
- if(num>=8)return 'NUESTRA VIDA CRISTIANA';
- return 'NUESTRA VIDA CRISTIANA';
+ if(/EMPECEMOS CONVERSACIONES|HAGAMOS REVISTAS|HAGAMOS REVISTAS|HAGAMOS DISCIPULOS|EXPLIQUEMOS NUESTRAS CREENCIAS|QUE DIRIAS|PREDICACION|DE CASA EN CASA|PREDICACION INFORMAL|PREDICACION PUBLICA/.test(t))return 'SEAMOS MEJORES MAESTROS';
+ if(num>=7)return 'NUESTRA VIDA CRISTIANA';
+ return 'SEAMOS MEJORES MAESTROS';
 }
 function parsePartsFromWeek(week){
  const found=[],seen=new Set();
  for(const page of week.pages){
-  const columns=page.split(/---\s*Columna (?:izquierda|derecha)\s*---/i).slice(1);
-  const sources=columns.length?columns:[page];
+  const columns=page.split(/---\s*Columna (?:izquierda|derecha)\s*---/i).slice(1),sources=columns.length?columns:[page];
   for(let source of sources){
-   source=source.replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])[-‐‑]\s*[\r\n]+\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g,'$1$2');
-   const re=/(?:^|\n|\s)([1-9])\.\s*([\s\S]{1,420}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;
+   source=normalizeOcrText(source);
+   // Admite "1 . Título (1 0 min s .)" además del formato normal.
+   const re=/(?:^|\n|\s)([1-9])\s*\.\s*([\s\S]{1,500}?)\s*\(\s*(\d{1,2})\s*(?:m\s*i\s*n\s*s?|mins?)\s*\.?\s*\)/gi;
    let m;
    while((m=re.exec(source))!==null){
     const num=Number(m[1]);
@@ -152,21 +174,18 @@ function parsePartsFromWeek(week){
    }
   }
  }
- return found.sort((a,b)=>{
-  const order={'TESOROS DE LA BIBLIA':0,'SEAMOS MEJORES MAESTROS':1,'NUESTRA VIDA CRISTIANA':2};
-  return order[a.section]-order[b.section];
- });
+ const order={'TESOROS DE LA BIBLIA':0,'SEAMOS MEJORES MAESTROS':1,'NUESTRA VIDA CRISTIANA':2};
+ return found.sort((a,b)=>order[a.section]-order[b.section]);
 }
 $('detect').onclick=()=>{
  const raw=$('rawText').value;if(!raw.trim()){alert('Primero importa un PDF o pega su texto.');return}
  const weeks=detectWeekPages(raw);
- if(!weeks.length){alert('No se encontró un encabezado semanal con fecha. Comprueba que el PDF incluya las páginas del programa.');return}
- const found=parsePartsFromWeek(weeks[0]);
- if(!found.length){alert('Se identificó la semana '+weeks[0].date+', pero no se pudieron extraer las partes con seguridad. Comprueba el texto extraído.');return}
+ if(!weeks.length){alert('No se reconocieron los encabezados de las semanas. Comprueba que el texto incluya las fechas y el programa.');return}
+ const weekIndex=0,week=weeks[weekIndex],found=parsePartsFromWeek(week);
+ if(!found.length){alert('Se reconoció la semana '+week.date+', pero el texto de las asignaciones no pudo interpretarse con suficiente seguridad. Puedes corregir el texto extraído y volver a intentarlo.');return}
  parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();showTab('programa');
- $('meetingDay').value=weeks[0].date;
- const extra=weeks.length>1?` El cuaderno contiene ${weeks.length} semanas; se cargó la primera (${weeks[0].date}).`:'';
- alert(`Se detectaron ${found.length} partes para ${weeks[0].date}.${extra} Revisa los títulos y las duraciones antes de guardar.`);
+ $('meetingDay').value=week.date;
+ alert(`Se detectaron ${found.length} partes para ${week.date}. ${weeks.length>1?'Se reconocieron '+weeks.length+' semanas; por ahora se cargó la primera. ':''}Revisa los títulos, secciones y duraciones con el PDF original antes de guardar.`);
 };
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
