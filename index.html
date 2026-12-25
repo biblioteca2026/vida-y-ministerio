@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vida y Ministerio | Programador</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <style>
 :root{--navy:#17365d;--blue:#245b91;--ink:#243247;--muted:#66758a;--line:#dce4ee;--bg:#f3f6fa;--white:#fff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
@@ -26,26 +27,27 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 </style>
 </head>
 <body>
-<header><h1>Vida y Ministerio</h1><p>Programador semanal de reuniones · Importación de PDF y edición del programa</p></header>
+<header><h1>Vida y Ministerio</h1><p>Programador semanal de reuniones · Importación directa de archivos JWPUB</p></header>
 <main>
 <div class="layout">
 <nav class="no-print" aria-label="Secciones">
-<button class="active" data-tab="importar">1. Importar cuaderno PDF</button>
+<button class="active" data-tab="importar">1. Importar cuaderno JWPUB</button>
 <button data-tab="programa">2. Revisar programa</button>
 <button data-tab="congregacion">3. Congregación</button>
 <button data-tab="respaldo">4. Copias de seguridad</button>
 </nav>
 <section class="panel">
 <div id="importar" class="tab">
-<h2>Importar cuaderno semanal</h2>
-<p>Selecciona el PDF del cuaderno. La aplicación intentará extraer el texto para preparar un borrador editable.</p>
-<div class="notice"><b>Importante:</b> esta primera versión extrae texto de PDF con texto seleccionable. Los PDF escaneados requieren OCR y se indicarán si no contienen texto extraíble. Revisa siempre el resultado con el cuaderno original.</div>
-<label for="pdfFile">Archivo PDF</label><input id="pdfFile" type="file" accept="application/pdf">
-<div class="actions"><button class="btn" id="readPdf">Leer PDF</button><button class="btn secondary" id="clearPdf">Limpiar</button></div>
+<h2>Importar cuaderno JWPUB</h2>
+<p>Selecciona el archivo de la Guía de actividades descargado desde JW Library. El programa leerá la base de datos interna y recuperará el contenido de cada semana.</p>
+<div class="notice"><b>Formato recomendado:</b> .jwpub. La aplicación procesa el archivo localmente en tu navegador. No se envía a ningún servidor. Revisa las asignaciones antes de guardarlas o imprimirlas.</div>
+<label for="jwpubFile">Archivo JWPUB</label><input id="jwpubFile" type="file" accept=".jwpub,application/octet-stream">
+<div class="actions"><button class="btn" id="readJwpub">Leer archivo JWPUB</button><button class="btn secondary" id="clearJwpub">Limpiar</button></div>
 <div id="status" role="status"></div>
-<label for="rawText">Texto extraído (puedes corregirlo)</label><textarea id="rawText" placeholder="El texto extraído aparecerá aquí..."></textarea>
-<div class="actions"><button class="btn" id="detect">Detectar partes</button></div>
-<p class="hint">El lector separa las dos columnas usando la posición de cada elemento del PDF. El detector también intenta unir palabras partidas por la extracción; revisa siempre títulos, orden y duraciones con el cuaderno original.</p>
+<div id="weekPickerWrap" class="hidden"><label for="weekPicker">Semana encontrada</label><select id="weekPicker"></select><div class="actions"><button class="btn" id="loadWeek">Cargar esta semana en el programa</button></div></div>
+<div id="pubInfo" class="hint"></div>
+<label for="rawText">Texto de la semana seleccionada (solo lectura)</label><textarea id="rawText" placeholder="El contenido de la semana aparecerá aquí..." readonly></textarea>
+<p class="hint">Se leen los títulos y el contenido del documento JWPUB. La asignación, duración y sección se detectan automáticamente; los participantes y ayudantes se completan en el programador.</p>
 </div>
 <div id="programa" class="tab hidden">
 <h2>Programa semanal</h2>
@@ -104,100 +106,56 @@ function renderParts(){
  $('parts').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{parts=parts.filter(p=>p.id!==b.dataset.remove);renderParts()});
 }
 $('addPart').onclick=()=>addPart();
-$('readPdf').onclick=async()=>{
- const file=$('pdfFile').files[0];if(!file){$('status').textContent='Selecciona primero un archivo PDF.';return}
- if(!window.pdfjsLib){$('status').textContent='No se pudo cargar el lector PDF. Comprueba tu conexión a internet.';return}
- $('status').textContent='Leyendo PDF...';$('rawText').value='';
- try{const buf=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:buf}).promise;let text='';
- for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent(),viewport=page.getViewport({scale:1}),mid=viewport.width/2;let cols=[{},{}];for(const item of content.items){if(!item.str||!item.str.trim())continue;const x=item.transform?.[4]||0,y=Math.round(item.transform?.[5]||0),ci=x<mid?0:1;(cols[ci][y]??=[]).push({x,str:item.str.trim()})}const renderCol=c=>Object.keys(c).map(Number).sort((a,b)=>b-a).map(y=>c[y].sort((a,b)=>a.x-b.x).map(z=>z.str).join(' ')).join('\n');const pageText='\n--- Columna izquierda ---\n'+renderCol(cols[0])+'\n--- Columna derecha ---\n'+renderCol(cols[1]);text+=`\n--- Página ${n} ---\n`+pageText+'\n'}
- $('rawText').value=text.trim();$('status').textContent=$('rawText').value.length?`Lectura terminada: ${pdf.numPages} páginas. Revisa el texto antes de detectar las partes.`:'El PDF no contiene texto seleccionable. Es posible que sea un escaneo; esta versión todavía no incluye OCR.'}
- catch(e){$('status').textContent='No se pudo leer el PDF: '+e.message}
+let jwWeeks=[],selectedWeek=null;
+const JWPUB_MASK='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';
+function bytesFromHex(hex){return new Uint8Array(hex.match(/.{2}/g).map(x=>parseInt(x,16)))}
+function concatBytes(a,b){const out=new Uint8Array(a.length+b.length);out.set(a);out.set(b,a.length);return out}
+async function sha256(data){return new Uint8Array(await crypto.subtle.digest('SHA-256',data))}
+async function decryptJwContent(blob,key,iv){
+ const cryptoKey=await crypto.subtle.importKey('raw',key,{name:'AES-CBC'},false,['decrypt']);
+ const decrypted=await crypto.subtle.decrypt({name:'AES-CBC',iv},cryptoKey,blob);
+ if(!('DecompressionStream' in window))throw new Error('Este navegador no permite descomprimir el contenido JWPUB. Usa una versión reciente de Chrome o Edge.');
+ const stream=new Blob([decrypted]).stream().pipeThrough(new DecompressionStream('deflate'));
+ return await new Response(stream).text();
+}
+function htmlToText(html){const spaced=String(html).replace(/<(?:br|\/p|\/div|\/h[1-6]|\/li|\/section|\/header|\/article|\/blockquote|\/tr|\/td)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,' ');const doc=new DOMParser().parseFromString(spaced,'text/html');return (doc.body?.textContent||'').replace(/\u00a0/g,' ').replace(/[ \t]+/g,' ').replace(/\s+/g,' ').trim()}
+function detectSection(text,pos){const markers=[['TESOROS DE LA BIBLIA','TESOROS DE LA BIBLIA'],['SEAMOS MEJORES MAESTROS','SEAMOS MEJORES MAESTROS'],['NUESTRA VIDA CRISTIANA','NUESTRA VIDA CRISTIANA']];let current='';for(const [marker,name] of markers){const i=text.indexOf(marker);if(i>=0&&i<=pos&&i>=(current?text.lastIndexOf(current):0))current=name}return current||'NUESTRA VIDA CRISTIANA'}
+function parseJwWeek(week){
+ const text=week.text;const sectionMatches=[...text.matchAll(/TESOROS DE LA BIBLIA|SEAMOS MEJORES MAESTROS|NUESTRA VIDA CRISTIANA/g)];
+ const re=/(?:^|\s)([1-9])\.\s*([\s\S]{1,320}?)\s*\(\s*(\d{1,2})\s*mins?\.?\s*\)/gi;let m;const found=[],seen=new Set();
+ while((m=re.exec(text))!==null){const num=Number(m[1]);let title=m[2].replace(/\s+/g,' ').trim();title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'').replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
+  if(!title||/^(?:PALABRAS DE INTRODUCCIÓN|PALABRAS DE CONCLUSIÓN|CANCIÓN|ORACIÓN)/i.test(title))continue;
+  let section='NUESTRA VIDA CRISTIANA';for(const x of sectionMatches){if(x.index<=m.index)section=x[0];else break}
+  if(num<=3)section='TESOROS DE LA BIBLIA';else if(num<=7&&section!=='NUESTRA VIDA CRISTIANA')section='SEAMOS MEJORES MAESTROS';
+  const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
+  found.push({section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
+ }
+ return found;
+}
+$('readJwpub').onclick=async()=>{
+ const file=$('jwpubFile').files[0];if(!file){$('status').textContent='Selecciona primero un archivo .jwpub.';return}
+ $('status').textContent='Abriendo el archivo JWPUB...';$('weekPickerWrap').classList.add('hidden');$('pubInfo').textContent='';$('rawText').value='';jwWeeks=[];
+ try{
+  if(!window.JSZip||!window.initSqlJs)throw new Error('No se pudieron cargar las bibliotecas necesarias. Comprueba tu conexión a internet y vuelve a intentarlo.');
+  const outer=await JSZip.loadAsync(await file.arrayBuffer());const manifestFile=outer.file('manifest.json'),contentsFile=outer.file('contents');if(!manifestFile||!contentsFile)throw new Error('El archivo no tiene la estructura JWPUB esperada.');
+  const manifest=JSON.parse(await manifestFile.async('string'));const innerBytes=await contentsFile.async('uint8array');const inner=await JSZip.loadAsync(innerBytes);
+  const dbName=manifest.publication?.fileName;if(!dbName||!inner.file(dbName))throw new Error('No se encontró la base de datos indicada en manifest.json.');
+  const SQL=await initSqlJs({locateFile:f=>'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/'+f});const database=new SQL.Database(await inner.file(dbName).async('uint8array'));
+  const pub=database.exec('SELECT MepsLanguageIndex, Symbol, Year, IssueTagNumber, Title FROM Publication LIMIT 1');if(!pub.length||!pub[0].values.length)throw new Error('No se encontró la información de la publicación.');
+  const [lang,symbol,year,issueTag,pubTitle]=pub[0].values[0];const card=`${lang}_${symbol}_${year}${issueTag&&String(issueTag)!=='0'?'_'+issueTag:''}`;
+  const digest=await sha256(new TextEncoder().encode(card));const mask=bytesFromHex(JWPUB_MASK);const material=digest.map((v,i)=>v^mask[i]);const key=material.slice(0,16),iv=material.slice(16,32);
+  const docs=database.exec("SELECT DocumentId, Title, Subtitle, Content, Class FROM Document WHERE Content IS NOT NULL ORDER BY DocumentId");if(!docs.length)throw new Error('La base de datos no contiene documentos.');
+  const rows=docs[0].values;let decoded=0;
+  for(const row of rows){const [id,title,subtitle,content,cls]=row;if(!content||!title)continue;try{const html=await decryptJwContent(content,key,iv);const text=htmlToText(html);if(text) {decoded++;if(cls==='106'||/^\d{1,2}.*de\s+(marzo|abril|mayo)/i.test(title)){jwWeeks.push({id,title,subtitle:subtitle||'',text,html});}}}catch(err){if(cls==='106')throw new Error('No se pudo descifrar la semana «'+title+'»: '+err.message)}}
+  database.close();if(!jwWeeks.length)throw new Error('Se abrió la base de datos, pero no se encontraron documentos semanales con contenido legible.');
+  $('pubInfo').textContent=`Publicación: ${pubTitle}. Documentos descifrados: ${decoded}. Semanas disponibles: ${jwWeeks.length}.`;
+  $('weekPicker').innerHTML=jwWeeks.map((w,i)=>`<option value="${i}">${esc(w.title)}${w.subtitle?' · '+esc(w.subtitle):''}</option>`).join('');$('weekPickerWrap').classList.remove('hidden');selectedWeek=0;$('rawText').value=jwWeeks[0].text;$('status').textContent=`Lectura terminada. Se encontraron ${jwWeeks.length} semanas. Selecciona una y pulsa «Cargar esta semana».`;
+  $('weekPicker').onchange=()=>{$('rawText').value=jwWeeks[Number($('weekPicker').value)]?.text||''};
+ }catch(e){$('status').textContent='No se pudo importar el JWPUB: '+e.message}
 };
-$('clearPdf').onclick=()=>{$('pdfFile').value='';$('rawText').value='';$('status').textContent=''};
-function cleanText(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[˘´`]/g,' ').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').toUpperCase().trim()}
-// Repara palabras partidas por la extracción del PDF: "P ro tege" -> "Protege".
-function normalizeOcrLine(line){
- let t=(line||'').replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])[-‐‑]\s*$/,'$1').trim().replace(/\s+/g,' ');
- const words=new Set(('protege corazón para que no se vuelva arrogante empecemos conversaciones hagamos revisitas lectura biblia busquemos perlas escondidas estudio bíblico congregación seamos pacientes tesoros mejores maestros nuestra vida cristiana Jehová Ezequiel marzo abril canción oración palabras introducción conclusión minutos min discurso predicación pública informal casa curso bíblico ofrece invitación conmemoración persona anterior visita semana actividad departamento local diseño construcción acuerdate juventud recuerda hacemos paciencia corazón arrogancia lectura semana ayudante estudiante').split(' '));
- const a=t.split(' '),out=[];let i=0;
- while(i<a.length){
-  if(/^\p{L}$/u.test(a[i])){
-   let joined=a[i],j=i+1;
-   while(j<a.length && /^\p{L}$/u.test(a[j])){joined+=a[j];j++}
-   if(j<a.length && /^[\p{L}]{2,3}$/u.test(a[j]) && joined.length<=2){joined+=a[j];j++}
-   out.push(joined);i=j;continue;
-  }
-  let best=null,bestEnd=i;
-  for(let end=i+1;end<=Math.min(a.length,i+5);end++){
-   const candidate=a.slice(i,end).join('').toLowerCase();
-   if(words.has(candidate)){best=candidate;bestEnd=end}
-  }
-  if(best){out.push(best);i=bestEnd}else{out.push(a[i]);i++}
- }
- return out.join(' ').replace(/\s+([,.!?;:])/g,'$1').replace(/\s+/g,' ').trim();
-}
-function normalizeOcrText(s){return (s||'').split(/\r?\n/).map(normalizeOcrLine).join('\n')}
-function detectWeekPages(raw){
- // Detecta encabezados incluso cuando el PDF separa letras y números:
- // "1 - 7 DE M A R Z O" -> "17DEMARZO".
- const chunks=(raw||'').split(/---\s*P[aá]gina\s+\d+\s*---/i).slice(1);
- const starts=[];
- const monthRe='ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE';
- for(let i=0;i<chunks.length;i++){
-  const compact=chunks[i].normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-   .toUpperCase().replace(/[^A-Z0-9]/g,'');
-  const m=compact.match(new RegExp('(\\d{2,4})DE('+monthRe+')'));
-  if(!m)continue;
-  const digits=m[1];let range=null;
-  for(let cut=1;cut<digits.length;cut++){
-   const a=Number(digits.slice(0,cut)),b=Number(digits.slice(cut));
-   if(a>=1&&a<=31&&b>=1&&b<=31){range=[a,b];break;}
-  }
-  if(range)starts.push({index:i,date:`${range[0]}-${range[1]} DE ${m[2]}`});
-  else if(Number(digits)>=1&&Number(digits)<=31)starts.push({index:i,date:`${digits} DE ${m[2]}`});
- }
- return starts.map((w,j)=>({date:w.date,pages:chunks.slice(w.index,starts[j+1]?.index??chunks.length)}));
-}
-function sectionFor(num,title){
- const t=cleanText(title);
- if(num<=3)return 'TESOROS DE LA BIBLIA';
- if(/EMPECEMOS CONVERSACIONES|HAGAMOS REVISTAS|HAGAMOS REVISTAS|HAGAMOS DISCIPULOS|EXPLIQUEMOS NUESTRAS CREENCIAS|QUE DIRIAS|PREDICACION|DE CASA EN CASA|PREDICACION INFORMAL|PREDICACION PUBLICA/.test(t))return 'SEAMOS MEJORES MAESTROS';
- if(num>=7)return 'NUESTRA VIDA CRISTIANA';
- return 'SEAMOS MEJORES MAESTROS';
-}
-function parsePartsFromWeek(week){
- const found=[],seen=new Set();
- for(const page of week.pages){
-  const columns=page.split(/---\s*Columna (?:izquierda|derecha)\s*---/i).slice(1),sources=columns.length?columns:[page];
-  for(let source of sources){
-   source=normalizeOcrText(source);
-   // Admite "1 . Título (1 0 min s .)" además del formato normal.
-   const re=/(?:^|\n|\s)([1-9])\s*\.\s*([\s\S]{1,500}?)\s*\(\s*(\d{1,2})\s*(?:m\s*i\s*n\s*s?|mins?)\s*\.?\s*\)/gi;
-   let m;
-   while((m=re.exec(source))!==null){
-    const num=Number(m[1]);
-    let title=m[2].replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();
-    title=title.replace(/^(?:Canción\s+\d+\s+y\s+oración\s+)?/i,'').replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|DISCURSO\.).*$/i,'').trim();
-    title=title.replace(/\s*\d+\s*$/,'').trim();
-    if(!title||/^(?:PALABRAS DE INTRODUCCION|PALABRAS DE CONCLUSION|CANCION|ORACION)/i.test(title))continue;
-    const key=num+'|'+cleanText(title);if(seen.has(key))continue;seen.add(key);
-    found.push({section:sectionFor(num,title),title,duration:m[3]+' min',student:'',assistant:'',notes:''});
-   }
-  }
- }
- const order={'TESOROS DE LA BIBLIA':0,'SEAMOS MEJORES MAESTROS':1,'NUESTRA VIDA CRISTIANA':2};
- return found.sort((a,b)=>order[a.section]-order[b.section]);
-}
-$('detect').onclick=()=>{
- const raw=$('rawText').value;if(!raw.trim()){alert('Primero importa un PDF o pega su texto.');return}
- const weeks=detectWeekPages(raw);
- if(!weeks.length){alert('No se reconocieron los encabezados de las semanas. Comprueba que el texto incluya las fechas y el programa.');return}
- const weekIndex=0,week=weeks[weekIndex],found=parsePartsFromWeek(week);
- if(!found.length){alert('Se reconoció la semana '+week.date+', pero el texto de las asignaciones no pudo interpretarse con suficiente seguridad. Puedes corregir el texto extraído y volver a intentarlo.');return}
- parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();showTab('programa');
- $('meetingDay').value=week.date;
- alert(`Se detectaron ${found.length} partes para ${week.date}. ${weeks.length>1?'Se reconocieron '+weeks.length+' semanas; por ahora se cargó la primera. ':''}Revisa los títulos, secciones y duraciones con el PDF original antes de guardar.`);
-};
+$('clearJwpub').onclick=()=>{$('jwpubFile').value='';$('rawText').value='';$('status').textContent='';$('pubInfo').textContent='';$('weekPickerWrap').classList.add('hidden');jwWeeks=[];selectedWeek=null};
+$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
+$('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
 function buildPrint(){const c=db.congregation||{};const title=view==='official'?'Programa de la reunión Vida y Ministerio Cristianos':'Programa semanal';return `<div class="print-head"><h1>${esc(title)}</h1><h2>${esc(c.name||'Congregación')}${c.number?' · '+esc(c.number):''}</h2><p><b>Fecha:</b> ${esc($('meetingDate').value)} &nbsp; <b>Horario:</b> ${esc($('meetingDay').value)}</p><h3>${esc($('weekTheme').value)}</h3></div><table><thead><tr><th>Sección</th><th>Parte</th><th>Duración</th><th>Participante</th><th>Ayudante</th><th>Notas / referencias</th></tr></thead><tbody>${parts.map(p=>`<tr><td>${esc(p.section)}</td><td>${esc(p.title)}</td><td>${esc(p.duration)}</td><td>${esc(p.student)}</td><td>${esc(p.assistant)}</td><td>${esc(p.notes)}</td></tr>`).join('')}</tbody></table>`}
