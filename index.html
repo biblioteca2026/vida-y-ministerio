@@ -24,6 +24,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 #status{font-size:13px;color:var(--muted);margin-top:8px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}nav{display:flex;overflow:auto;gap:4px;padding:8px}nav button{white-space:nowrap;width:auto}.row{grid-template-columns:1fr}}
 @media print{body{background:white}.no-print,header,nav,.screen-only{display:none!important}main{margin:0;max-width:none;padding:0}.layout{display:block}.panel{border:0;box-shadow:none;padding:0}.print-head{display:block!important}table{font-size:11px}th,td{padding:6px}}
+#publisherList{overflow-x:auto}#publisherList table{width:100%;border-collapse:collapse}.btn.danger{background:#9b3030;color:white}.btn.secondary{background:#eaf0f6;color:#203f60}
 </style>
 </head>
 <body>
@@ -36,8 +37,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <button data-tab="congregacion">3. Congregación</button>
 <button data-tab="respaldo">4. Copias de seguridad</button>
 <button data-tab="tablero">5. Tablero mensual</button>
+<button data-tab="publicadores">6. Publicadores</button>
 </nav>
-<section class="panel">
+<section class="panel">\n<datalist id="publisherNames"></datalist>
 <div id="importar" class="tab">
 <h2>Importar cuaderno JWPUB</h2>
 <p>Selecciona el archivo de la Guía de actividades descargado desde JW Library. El programa leerá la base de datos interna y recuperará el contenido de cada semana.</p>
@@ -78,6 +80,26 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 <label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre">
 <div class="actions"><button class="btn" id="saveCong">Guardar datos</button></div>
 </div>
+<div id="publicadores" class="tab hidden">
+<h2>6. Administración de publicadores</h2>
+<p>Registra, edita y administra los publicadores y las funciones que pueden desempeñar en la reunión.</p>
+<div class="notice">Los datos se guardan localmente en este navegador y se pueden incluir en la copia de seguridad JSON.</div>
+<div class="row">
+ <div><label for="pubName">Nombre y apellidos</label><input id="pubName" placeholder="Nombre del publicador"></div>
+ <div><label for="pubGroup">Grupo</label><input id="pubGroup" placeholder="Ej.: Grupo 1"></div>
+</div>
+<label for="pubFunctions">Funciones / asignaciones</label>
+<input id="pubFunctions" list="functionOptions" placeholder="Ej.: Presidente, oración, lectura, estudiante">
+<datalist id="functionOptions">
+ <option value="Presidente"><option value="Oración"><option value="Estudiante"><option value="Ayudante"><option value="Conductor"><option value="Lector"><option value="Conductor/Lector"><option value="Discurso"><option value="Tesoros de la Biblia"><option value="Seamos mejores maestros"><option value="Nuestra vida cristiana">
+</datalist>
+<label for="pubNotes">Observaciones</label><textarea id="pubNotes" placeholder="Información adicional (opcional)"></textarea>
+<div class="actions"><button class="btn" id="savePublisher">Guardar publicador</button><button class="btn secondary" id="cancelPublisher" type="button">Cancelar edición</button></div>
+<input type="hidden" id="pubEditId">
+<h3>Lista de publicadores</h3>
+<div class="row"><div><label for="pubSearch">Buscar publicador</label><input id="pubSearch" placeholder="Escribe un nombre..." ></div><div><label for="pubFilterGroup">Filtrar por grupo</label><input id="pubFilterGroup" placeholder="Todos los grupos"></div></div>
+<div id="publisherList"></div>
+</div>
 <div id="tablero" class="tab hidden">
 <h2>5. Tablero de programación mensual</h2>
 <p>Consulta los programas semanales que ya guardaste y prepara una hoja mensual para colocar en el tablero de la congregación.</p>
@@ -109,7 +131,7 @@ const defaults=[
 let parts=[],view='official';
 const $=id=>document.getElementById(id);
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:{},programs:[]}}catch{return {congregation:{},programs:[]}}}
-let db=load();
+let db=load();db.publishers=db.publishers||[];
 function persist(){localStorage.setItem(KEY,JSON.stringify(db))}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
@@ -120,7 +142,7 @@ function renderParts(){
  <div class="part-top"><span class="part-title">Parte ${i+1}</span><button class="btn danger no-print" data-remove="${p.id}">Eliminar</button></div>
  <label>Sección</label><input data-field="section" value="${esc(p.section)}" placeholder="Ej.: TESOROS DE LA BIBLIA">
  <label>Título / asignación</label><input data-field="title" value="${esc(p.title)}">
- <div class="row"><div><label>Duración</label><input data-field="duration" value="${esc(p.duration)}" placeholder="5 min"></div><div><label>Estudiante / participante</label><input data-field="student" value="${esc(p.student)}"></div></div>
+ <div class="row"><div><label>Duración</label><input data-field="duration" value="${esc(p.duration)}" placeholder="5 min"></div><div><label>Estudiante / participante</label><input data-field="student" list="publisherNames" value="${esc(p.student)}"></div></div>
  <label>Ayudante (si corresponde)</label><input data-field="assistant" value="${esc(p.assistant)}">
  <label>Referencia / notas</label><textarea data-field="notes">${esc(p.notes)}</textarea></div>`).join('');
  $('parts').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{let card=el.closest('.part'),p=parts.find(x=>x.id===card.dataset.id);p[el.dataset.field]=el.value});
@@ -184,6 +206,32 @@ $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i]
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
+
+let editingPublisherId=null;
+function clearPublisherForm(){
+ ['pubName','pubGroup','pubFunctions','pubNotes','pubEditId'].forEach(id=>$(id).value='');
+ editingPublisherId=null;$('savePublisher').textContent='Guardar publicador';
+}
+function renderPublishers(){
+ const q=($('pubSearch').value||'').trim().toLowerCase(),g=($('pubFilterGroup').value||'').trim().toLowerCase();
+ const arr=(db.publishers||[]).filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!g||(p.group||'').toLowerCase().includes(g))).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+ $('publisherList').innerHTML=arr.length?`<table class="board-table"><thead><tr><th>Publicador</th><th>Grupo</th><th>Funciones</th><th>Observaciones</th><th class="no-print">Acciones</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.group||'')}</td><td>${esc(p.functions||'')}</td><td>${esc(p.notes||'')}</td><td class="no-print"><button class="btn secondary" data-edit-pub="${p.id}">Editar</button> <button class="btn danger" data-del-pub="${p.id}">Eliminar</button></td></tr>`).join('')}</tbody></table>`:'<p class="hint">No hay publicadores registrados.</p>';
+ $('publisherList').querySelectorAll('[data-edit-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.editPub);if(!p)return;$('pubName').value=p.name;$('pubGroup').value=p.group||'';$('pubFunctions').value=p.functions||'';$('pubNotes').value=p.notes||'';$('pubEditId').value=p.id;editingPublisherId=p.id;$('savePublisher').textContent='Guardar cambios';window.scrollTo({top:0,behavior:'smooth'});});
+ $('publisherList').querySelectorAll('[data-del-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.delPub);if(!p)return;if(confirm('¿Eliminar a '+p.name+' de la lista de publicadores?')){db.publishers=db.publishers.filter(x=>x.id!==p.id);persist();renderPublishers();refreshPublisherOptions();}});
+}
+function refreshPublisherOptions(){
+ $('publisherNames').innerHTML=(db.publishers||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(p=>`<option value="${esc(p.name)}">`).join('');
+}
+$('savePublisher').onclick=()=>{
+ const name=$('pubName').value.trim();if(!name){alert('Escribe el nombre del publicador.');$('pubName').focus();return;}
+ const item={id:editingPublisherId||crypto.randomUUID(),name,group:$('pubGroup').value.trim(),functions:$('pubFunctions').value.trim(),notes:$('pubNotes').value.trim()};
+ db.publishers=db.publishers||[];const i=db.publishers.findIndex(x=>x.id===item.id);if(i>=0)db.publishers[i]=item;else db.publishers.push(item);
+ persist();clearPublisherForm();renderPublishers();refreshPublisherOptions();alert('Publicador guardado correctamente.');
+};
+$('cancelPublisher').onclick=clearPublisherForm;
+$('pubSearch').oninput=renderPublishers;$('pubFilterGroup').oninput=renderPublishers;
+refreshPublisherOptions();renderPublishers();
+
 function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});}
 function boardPrograms(){const month=$('boardMonth').value;if(!month)return [];return (db.programs||[]).filter(p=>(p.date||'').startsWith(month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));}
 function boardWeekMarkup(p){
