@@ -174,7 +174,7 @@ function renderParts(){
  <label>Sección</label><input data-field="section" value="${esc(p.section)}" placeholder="Ej.: TESOROS DE LA BIBLIA">
  <label>Título / asignación</label><input data-field="title" value="${esc(p.title)}">
  <div class="row"><div><label>Duración</label><input data-field="duration" value="${esc(p.duration)}" placeholder="5 min"></div><div><label>Estudiante / participante</label><input data-field="student" list="publisherNames" value="${esc(p.student)}"></div></div>
- <label>Ayudante (si corresponde)</label><input data-field="assistant" value="${esc(p.assistant)}">
+ <label>Ayudante (si corresponde)</label><select data-field="assistant"><option value="">— Seleccionar publicador (opcional) —</option>${[...new Set([...(db.publishers||[]).map(x=>x.name).filter(Boolean),...(p.assistant?[p.assistant]:[])])].sort((a,b)=>a.localeCompare(b,'es')).map(name=>`<option value="${esc(name)}" ${name===p.assistant?'selected':''}>${esc(name)}</option>`).join('')}</select>
  <label>Referencia / notas</label><textarea data-field="notes">${esc(p.notes)}</textarea></div>`).join('');
  $('parts').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{let card=el.closest('.part'),p=parts.find(x=>x.id===card.dataset.id);p[el.dataset.field]=el.value});
  $('parts').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{parts=parts.filter(p=>p.id!==b.dataset.remove);renderParts()});
@@ -294,7 +294,7 @@ function renderPublishers(){
  const arr=(db.publishers||[]).filter(p=>(!q||p.name.toLowerCase().includes(q))&&(!g||(p.group||'').toLowerCase().includes(g))).sort((a,b)=>a.name.localeCompare(b.name,'es'));
  $('publisherList').innerHTML=arr.length?`<table class="board-table"><thead><tr><th>Publicador</th><th>Grupo</th><th>Funciones</th><th>Observaciones</th><th class="no-print">Acciones</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.group||'')}</td><td>${esc((Array.isArray(p.functions)?p.functions:String(p.functions||'').split(',').filter(Boolean)).join(', '))}</td><td>${esc(p.notes||'')}</td><td class="no-print"><button class="btn secondary" data-edit-pub="${p.id}">Editar</button> <button class="btn danger" data-del-pub="${p.id}">Eliminar</button></td></tr>`).join('')}</tbody></table>`:'<p class="hint">No hay publicadores registrados.</p>';
  $('publisherList').querySelectorAll('[data-edit-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.editPub);if(!p)return;$('pubName').value=p.name;$('pubGroup').value=p.group||'';setPublisherFunctions(p.functions);$('pubNotes').value=p.notes||'';$('pubEditId').value=p.id;editingPublisherId=p.id;$('savePublisher').textContent='Guardar cambios';window.scrollTo({top:0,behavior:'smooth'});});
- $('publisherList').querySelectorAll('[data-del-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.delPub);if(!p)return;if(confirm('¿Eliminar a '+p.name+' de la lista de publicadores?')){db.publishers=db.publishers.filter(x=>x.id!==p.id);persist();renderPublishers();refreshPublisherOptions();}});
+ $('publisherList').querySelectorAll('[data-del-pub]').forEach(b=>b.onclick=()=>{const p=db.publishers.find(x=>x.id===b.dataset.delPub);if(!p)return;if(confirm('¿Eliminar a '+p.name+' de la lista de publicadores?')){db.publishers=db.publishers.filter(x=>x.id!==p.id);persist();renderPublishers();refreshPublisherOptions();if(parts.length)renderParts();}});
 }
 function refreshPublisherOptions(){
  $('publisherNames').innerHTML=(db.publishers||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(p=>`<option value="${esc(p.name)}">`).join('');
@@ -303,11 +303,11 @@ $('savePublisher').onclick=()=>{
  const name=$('pubName').value.trim();if(!name){alert('Escribe el nombre del publicador.');$('pubName').focus();return;}
  const item={id:editingPublisherId||crypto.randomUUID(),name,group:$('pubGroup').value.trim(),functions:selectedPublisherFunctions(),notes:$('pubNotes').value.trim()};
  db.publishers=db.publishers||[];const i=db.publishers.findIndex(x=>x.id===item.id);if(i>=0)db.publishers[i]=item;else db.publishers.push(item);
- persist();clearPublisherForm();renderPublishers();refreshPublisherOptions();alert('Publicador guardado correctamente.');
+ persist();clearPublisherForm();renderPublishers();refreshPublisherOptions();if(parts.length)renderParts();alert('Publicador guardado correctamente.');
 };
 $('cancelPublisher').onclick=clearPublisherForm;
 $('pubSearch').oninput=renderPublishers;$('pubFilterGroup').oninput=renderPublishers;
-refreshPublisherOptions();renderPublishers();
+refreshPublisherOptions();renderPublishers();if(parts.length)renderParts();
 
 function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});}
 function boardPrograms(){const month=$('boardMonth').value;if(!month)return [];return (db.programs||[]).map((p,i)=>({...p,_dbIndex:i})).filter(p=>(p.date||'').startsWith(month)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));}
