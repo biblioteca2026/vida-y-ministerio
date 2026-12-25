@@ -216,7 +216,14 @@ $('readJwpub').onclick=async()=>{
  }catch(e){$('status').textContent='No se pudo importar el JWPUB: '+e.message}
 };
 $('clearJwpub').onclick=()=>{$('jwpubFile').value='';$('rawText').value='';$('status').textContent='';$('pubInfo').textContent='';$('weekPickerWrap').classList.add('hidden');jwWeeks=[];selectedWeek=null};
-$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
+
+function extractWeekSongs(week){
+ const text=String(week?.text||'').replace(/\\u00a0/g,' ');
+ const matches=[...text.matchAll(/\\bCanción\\s+(?:n[uú]m(?:ero)?\\.?\\s*)?(\\d{1,3})\\b/gi)];
+ const nums=matches.map(m=>m[1]);
+ return {opening:nums[0]||'',middle:nums[1]||'',closing:nums.length>=3?nums[nums.length-1]:''};
+}
+$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
