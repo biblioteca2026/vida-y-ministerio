@@ -96,7 +96,7 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <div id="congregacion" class="tab hidden">
 <h2>Datos de congregación</h2>
 <div class="row"><div><label for="congName">Nombre de la congregación</label><input id="congName" placeholder="Nombre"></div><div><label for="congNumber">Número (opcional)</label><input id="congNumber" placeholder="Número"></div></div>
-<label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre">
+<div class="row"><div><label for="congMeetingDay">Día de reunión</label><select id="congMeetingDay"><option value="">Seleccionar día</option><option value="Lunes">Lunes</option><option value="Martes">Martes</option><option value="Miércoles">Miércoles</option><option value="Jueves">Jueves</option><option value="Viernes">Viernes</option><option value="Sábado">Sábado</option><option value="Domingo">Domingo</option></select></div><div><label for="coordinator">Coordinador / contacto (opcional)</label><input id="coordinator" placeholder="Nombre"></div></div>
 <div class="actions"><button class="btn" id="saveCong" class="admin-only">Guardar datos</button></div>
 </div>
 <div id="publicadores" class="tab hidden">
@@ -250,7 +250,7 @@ function extractWeekSongs(week){
 }
 $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}. Revisa las secciones, títulos y duraciones antes de guardar.`)};
 $('addPart').onclick=()=>addPart();
-$('saveCong').onclick=()=>{db.congregation={name:$('congName').value,number:$('congNumber').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
+$('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts};db.programs=db.programs||[];let i=db.programs.findIndex(x=>x.date===p.date&&p.date);if(i>=0)db.programs[i]=p;else db.programs.push(p);persist();alert('Programa guardado en este navegador.')};
 
 let editingPublisherId=null;
@@ -335,8 +335,8 @@ $('printProgram').onclick=()=>{const w=window.open('','_blank');if(!w){alert('Pe
 *{box-sizing:border-box}body{font: bold 13.5px/1.35 Arial,sans-serif;color:#171717;margin:0;padding:8mm}.official-sheet{width:100%;min-height:180mm}.phead{display:grid;grid-template-columns:68% 32%;gap:12px;margin:0 4mm 10px 4mm}.phead>div:first-child{padding-top:2mm}.fixedline{margin-top:16px}.pheadfields{padding-top:0}.pf{display:flex;align-items:center;gap:8px;min-height:39px;margin:0 0 8px;color:#666;font-size:14px}.pf span{min-width:110px;text-align:right;white-space:nowrap}.pf i{display:block;flex:1;height:31px;border:1px solid #999;border-radius:5px;font-style:normal;padding:5px 8px;color:#222;font-weight:normal}.pbody{display:block}.pleft{padding-left:0}.pgroup{margin:7px 0 8px}.pgh{display:flex;align-items:center;gap:14px;margin:7px 0 9px}.pgh b{font-size:25px;letter-spacing:.2px}.pgicon{width:54px;height:54px;border-radius:6px;color:white;display:flex;align-items:center;justify-content:center;font-size:37px;font-weight:normal}.pitem{display:grid;grid-template-columns:minmax(0,70%) minmax(0,30%);align-items:center;min-height:39px;gap:8px}.pdesc{display:flex;align-items:center;gap:7px;padding-left:18px}.dot{width:9px;height:9px;border-radius:50%;background:#28717a;flex:none}.pitem .pf{margin:0;min-height:37px}.pitem .pf span{min-width:112px}.pitem .pf i{height:31px}.closingline{margin-top:8px}.middle-song{margin:6px 0 10px 18px}.closingline{margin:12px 0 0 18px}.pgroup:nth-child(2){margin-top:9px}.pgroup:nth-child(3){margin-top:10px}@page{size:A4 landscape;margin:9mm} @media print{body{padding:0}.official-sheet{min-height:0}}
 </style></head><body>${buildPrint()}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);w.document.close();w.focus()};
 $('exportJson').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='respaldo-vida-ministerio.json';a.click();URL.revokeObjectURL(a.href)};
-$('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!('programs'in d||'congregation'in d))throw Error('Formato no reconocido');if(!confirm('La importación reemplazará los datos guardados en este navegador. ¿Continuar?'))return;db=d;persist();$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';alert('Respaldo importado.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
-$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';
+$('importJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||typeof d!=='object'||!('programs'in d||'congregation'in d))throw Error('Formato no reconocido');if(!confirm('La importación reemplazará los datos guardados en este navegador. ¿Continuar?'))return;db=d;persist();$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';$('congMeetingDay').value=db.congregation?.meetingWeekday||'';alert('Respaldo importado.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
+$('congName').value=db.congregation?.name||'';$('congNumber').value=db.congregation?.number||'';$('coordinator').value=db.congregation?.coordinator||'';$('congMeetingDay').value=db.congregation?.meetingWeekday||'';
 if(!parts.length)defaults.forEach(([section,title,duration])=>addPart({section,title,duration,student:'',assistant:'',notes:''}));
 
 // Firebase: autenticación, lectura en tiempo real y escritura exclusiva del administrador.
@@ -366,7 +366,7 @@ function setReadOnlyMode(readOnly){
 function refreshFromCloud(data){
  db=data||{congregation:{},programs:[],publishers:[]};db.congregation=db.congregation||{};db.programs=db.programs||[];db.publishers=db.publishers||[];
  localStorage.setItem(KEY,JSON.stringify(db));
- $('congName').value=db.congregation.name||'';$('congNumber').value=db.congregation.number||'';$('coordinator').value=db.congregation.coordinator||'';
+ $('congName').value=db.congregation.name||'';$('congNumber').value=db.congregation.number||'';$('coordinator').value=db.congregation.coordinator||'';$('congMeetingDay').value=db.congregation.meetingWeekday||'';
  refreshPublisherOptions();renderPublishers();renderBoard();
 }
 function connectCloud(user){
