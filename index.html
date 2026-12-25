@@ -64,12 +64,12 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 <h3>Datos adicionales para la hoja impresa</h3>
 <div class="row">
  <div><label for="songOpening">Canción inicial</label><input id="songOpening" placeholder="Ej.: 83"></div>
- <div><label for="president">Presidente</label><input id="president" placeholder="Nombre"></div>
- <div><label for="openingPrayer">Oración inicial</label><input id="openingPrayer" placeholder="Nombre"></div>
+ <div><label for="president">Presidente</label><input id="president" list="publisherNames" placeholder="Nombre"></div>
+ <div><label for="openingPrayer">Oración inicial</label><input id="openingPrayer" list="publisherNames" placeholder="Nombre"></div>
  <div><label for="songMiddle">Canción intermedia</label><input id="songMiddle" placeholder="Ej.: 2"></div>
- <div><label for="conductor">Conductor del estudio bíblico</label><input id="conductor" placeholder="Nombre del conductor"></div>
- <div><label for="reader">Lector del estudio bíblico</label><input id="reader" placeholder="Nombre del lector"></div>
- <div><label for="closingPrayer">Oración final</label><input id="closingPrayer" placeholder="Nombre"></div>
+ <div><label for="conductor">Conductor del estudio bíblico</label><input id="conductor" list="publisherNames" placeholder="Nombre del conductor"></div>
+ <div><label for="reader">Lector del estudio bíblico</label><input id="reader" list="publisherNames" placeholder="Nombre del lector"></div>
+ <div><label for="closingPrayer">Oración final</label><input id="closingPrayer" list="publisherNames" placeholder="Nombre"></div>
  <div><label for="songClosing">Canción final</label><input id="songClosing" placeholder="Ej.: 164"></div>
 </div>
 <div class="actions no-print"><button class="btn" id="addPart">+ Agregar parte</button><button class="btn secondary" id="officialView">Vista formato oficial</button><button class="btn secondary" id="customView">Vista personalizada</button></div>
