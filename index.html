@@ -197,6 +197,7 @@ function renderParts(){
  $('parts').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{let card=el.closest('.part'),p=parts.find(x=>x.id===card.dataset.id);p[el.dataset.field]=el.value});
  $('parts').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{parts=parts.filter(p=>p.id!==b.dataset.remove);renderParts()});
 }
+$('meetingDate').addEventListener('change',()=>{if(parts.length)renderParts();});
 $('addPart').onclick=()=>addPart();
 let jwWeeks=[],selectedWeek=null;
 const JWPUB_MASK='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';
@@ -302,7 +303,24 @@ function meetingDateFromWeek(week, weekday){
  }
  return '';
 }
-$('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;const found=parseJwWeek(week);if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return}parts=found.map(x=>({...x,id:crypto.randomUUID()}));renderParts();const songs=extractWeekSongs(week);$('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;$('meetingDay').value=week.title;$('weekTheme').value=week.subtitle||'';const configuredDay=db.congregation?.meetingWeekday||$('congMeetingDay').value;const calculatedDate=meetingDateFromWeek(week,configuredDay);if(calculatedDate)$('meetingDate').value=calculatedDate;showTab('programa');alert(`Se cargaron ${found.length} asignaciones de ${week.title}.${calculatedDate?' Fecha de reunión calculada: '+calculatedDate+'.':' Para calcular la fecha, configura el día de reunión en «Datos de congregación» y vuelve a cargar la semana.'} Revisa las secciones, títulos y duraciones antes de guardar.`)};
+$('loadWeek').onclick=()=>{
+ const i=Number($('weekPicker').value),week=jwWeeks[i];if(!week)return;
+ const found=parseJwWeek(week);
+ if(!found.length){alert('Se abrió la semana «'+week.title+'», pero no se detectaron asignaciones con duración. El texto se conserva arriba para revisar el formato.');return;}
+ const configuredDay=db.congregation?.meetingWeekday||$('congMeetingDay').value;
+ const calculatedDate=meetingDateFromWeek(week,configuredDay);
+ // Establecer primero la fecha; la clasificación especial depende de la fecha de reunión.
+ $('meetingDate').value=calculatedDate||'';
+ $('meetingDay').value=week.title;
+ $('weekTheme').value=week.subtitle||'';
+ parts=found.map((x,index)=>({...x,num:Number(x.num)||index+1,id:crypto.randomUUID()}));
+ parts=normalizeProgramParts({date:$('meetingDate').value,parts});
+ renderParts();
+ const songs=extractWeekSongs(week);
+ $('songOpening').value=songs.opening;$('songMiddle').value=songs.middle;$('songClosing').value=songs.closing;
+ showTab('programa');
+ alert(`Se cargaron ${found.length} asignaciones de ${week.title}.${calculatedDate?' Fecha de reunión calculada: '+calculatedDate+'.':' Para calcular la fecha, configura el día de reunión en «Datos de congregación» y vuelve a cargar la semana.'} Revisa las secciones, títulos y duraciones antes de guardar.`);
+};
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{
