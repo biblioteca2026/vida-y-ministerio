@@ -171,20 +171,20 @@ function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',n
 function normalizeProgramParts(program){
  const list=Array.isArray(program?.parts)?program.parts:[];
  const date=String(program?.date||'');
- const weekLabel=String(program?.day||program?.meetingDay||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- const isFeb22to28=/22\s*[-–—]\s*28\s+de\s+febrero/.test(weekLabel) ||
-   (date>='2027-02-22' && date<='2027-02-28');
+ const normalizeText=value=>String(value||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ const weekLabel=normalizeText(program?.day||program?.meetingDay||program?.title||'');
+ const febWeekFromLabel=/22\s*[-–—]\s*28\s+de\s+febrero/.test(weekLabel);
+ const febWeekFromDate=/^2027-02-(2[2-8])$/.test(date);
+ const isFeb22to28=febWeekFromLabel||febWeekFromDate;
  return list.map((part,index)=>{
   const item={...part};
   item.num=Number(item.num)||index+1;
-  const title=String(item.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  const title=normalizeText(item.title);
   const duration=String(item.duration||'').toLowerCase().replace(/\s+/g,' ').trim();
-  // En la semana del 22 al 28 de febrero de 2027, la Parte 7
-  // «Hagamos discípulos» (4 min.) pertenece a NUESTRA VIDA CRISTIANA.
   if(isFeb22to28 && item.num===7 && title==='hagamos discipulos' && /^4\s*min/.test(duration)){
    item.section='NUESTRA VIDA CRISTIANA';
   }
-  if(item.num===10 && /estudio biblico de la congregacion/i.test(item.title||'')){
+  if(item.num===10 && /estudio biblico de la congregacion/i.test(title)){
    item.section='NUESTRA VIDA CRISTIANA';
   }
   return item;
@@ -232,10 +232,10 @@ function parseJwWeek(week){
   let section=detectSection(text,m.index);
   // Corrección del cuaderno 2027: en la semana del 22 al 28 de febrero,
   // la Parte 7 «Hagamos discípulos» (4 min.) pertenece a NUESTRA VIDA CRISTIANA.
-  const weekLabel=String(week.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
-  const normalizedTitle=title.toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+  const weekLabel=String(week.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const normalizedTitle=title.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
   if(num===7 && normalizedTitle==='hagamos discipulos' && Number(m[3])===4 &&
-     /22\\s*[-–—]\\s*28\\s+de\\s+febrero/.test(weekLabel)){
+     /22\s*[-–—]\s*28\s+de\s+febrero/.test(weekLabel)){
     section='NUESTRA VIDA CRISTIANA';
   }
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
