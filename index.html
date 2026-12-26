@@ -74,6 +74,17 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
 </div>
 <div id="programa" class="tab hidden">
 <h2>Programa semanal</h2>
+<div class="notice no-print">
+ <b>Buscar y modificar un programa guardado</b>
+ <p class="hint">Busca una semana guardada en tu espacio de administrador. Al cargarla podrás modificar sus datos y guardar los cambios sin crear otra semana.</p>
+ <div class="actions"><button class="btn secondary" type="button" id="searchSavedProgram">Buscar programas guardados</button></div>
+ <div id="savedProgramSearchPanel" class="hidden">
+  <label for="savedProgramSelect">Semanas guardadas</label>
+  <select id="savedProgramSelect"><option value="">Selecciona una semana</option></select>
+  <div class="actions"><button class="btn" type="button" id="loadSavedProgram">Abrir para modificar</button><button class="btn secondary" type="button" id="cancelSavedProgramSearch">Cancelar</button></div>
+  <p id="savedProgramSearchStatus" class="hint" role="status"></p>
+ </div>
+</div>
 <div class="row">
 <div><label for="meetingDate">Fecha de la reunión</label><input id="meetingDate" type="date"></div>
 <div><label for="meetingDay">Día / horario</label><input id="meetingDay" placeholder="Ej.: Jueves · 19:30"></div>
@@ -351,12 +362,37 @@ $('loadWeek').onclick=()=>{
 };
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
+function savedProgramLabel(p){
+ const date=p.date?new Date(p.date+'T12:00:00').toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'}):'Sin fecha';
+ return `${p.day||date} · ${p.theme||'Sin tema'}${p.date?' · '+date:''}`;
+}
+function refreshSavedProgramOptions(){
+ const select=$('savedProgramSelect');if(!select)return;
+ const list=(db.programs||[]).map((p,i)=>({...p,_index:i})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ select.innerHTML='<option value="">Selecciona una semana</option>'+list.map(p=>`<option value="${p._index}">${esc(savedProgramLabel(p))}</option>`).join('');
+ $('savedProgramSearchStatus').textContent=list.length?`Se encontraron ${list.length} semana(s) guardada(s) en este perfil.`:'No hay programas guardados en este perfil.';
+}
+$('searchSavedProgram').onclick=()=>{$('savedProgramSearchPanel').classList.remove('hidden');refreshSavedProgramOptions();};
+$('cancelSavedProgramSearch').onclick=()=>$('savedProgramSearchPanel').classList.add('hidden');
+$('loadSavedProgram').onclick=()=>{
+ const index=$('savedProgramSelect').value;
+ if(index===''){alert('Selecciona primero una semana guardada.');return;}
+ const p=(db.programs||[])[Number(index)];if(!p){alert('No se encontró ese programa guardado. Actualiza la búsqueda.');refreshSavedProgramOptions();return;}
+ $('meetingDate').value=p.date||'';$('meetingDay').value=p.day||'';$('weekTheme').value=p.theme||'';
+ fillPrintMeta(p.meta||{});
+ parts=(Array.isArray(p.parts)?p.parts:[]).map((x,i)=>({...x,num:Number(x.num)||i+1,id:x.id||crypto.randomUUID()}));
+ parts=normalizeProgramParts({date:p.date,day:p.day,parts});renderParts();
+ $('savedProgramSearchStatus').textContent='Programa cargado. Modifica los campos y pulsa «Guardar programa» para actualizar la semana guardada.';
+ $('savedProgramSearchPanel').classList.add('hidden');window.scrollTo({top:0,behavior:'smooth'});
+};
+
 $('saveProgram').onclick=()=>{
  const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:normalizeProgramParts({date:$('meetingDate').value,day:$('meetingDay').value,parts})};
  db.programs=db.programs||[];
  let i=db.programs.findIndex(x=>x.date===p.date&&p.date);
  if(i>=0)db.programs[i]=p;else db.programs.push(p);
  persist();
+ refreshSavedProgramOptions();
  // Mantener en pantalla los mismos datos que acaba de guardar el tablero mensual.
  alert('Programa guardado. El Programa semanal y el Tablero mensual utilizan el mismo registro y conservan los nombres y las asignaciones.');
 };
