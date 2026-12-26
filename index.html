@@ -181,11 +181,12 @@ function normalizeProgramParts(program){
   item.num=Number(item.num)||index+1;
   const title=normalizeText(item.title);
   const duration=String(item.duration||'').toLowerCase().replace(/\s+/g,' ').trim();
-  // La estructura oficial de la reunión clasifica las partes por número:
-  // 1-3 Tesoros, 4-7 Seamos mejores maestros y 8-10 Nuestra vida cristiana.
-  if(item.num>=1 && item.num<=3) item.section='TESOROS DE LA BIBLIA';
-  else if(item.num>=4 && item.num<=7) item.section='SEAMOS MEJORES MAESTROS';
-  else if(item.num>=8 && item.num<=10) item.section='NUESTRA VIDA CRISTIANA';
+  // La sección depende del programa oficial de esa semana, no solo del número.
+  // Conservamos la sección detectada en JWPUB o editada por el administrador.
+  const validSections=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
+  if(!validSections.includes(String(item.section||'').toUpperCase())) {
+   item.section=item.num<=3?'TESOROS DE LA BIBLIA':item.num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
+  }
   return item;
  });
 }
@@ -228,9 +229,12 @@ function parseJwWeek(week){
   title=title.replace(/^\d{4}\s*[|—-]\s*/,'').trim();
   title=title.replace(/\s+(?:DE CASA EN CASA|PREDICACIÓN INFORMAL|PREDICACIÓN PÚBLICA|ANÁLISIS CON EL AUDITORIO|ESCENIFICACIÓN|DISCURSO\.).*$/i,'').trim();
   if(!title||/^(?:PALABRAS DE INTRODUCCIÓN|PALABRAS DE CONCLUSIÓN|CANCIÓN|ORACIÓN)/i.test(title))continue;
-  // La clasificación se determina por el número oficial de la parte,
-  // no por la posición de los encabezados dentro del texto extraído del JWPUB.
-  let section=num<=3?'TESOROS DE LA BIBLIA':num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
+  // Detectar la última cabecera de sección antes de la asignación en el texto JWPUB.
+  const before=text.slice(0,m.index).toLocaleUpperCase('es');
+  const sectionHeaders=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
+  let section='',last=-1;
+  for(const header of sectionHeaders){const pos=before.lastIndexOf(header);if(pos>last){last=pos;section=header;}}
+  if(!section) section=num<=3?'TESOROS DE LA BIBLIA':num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
   const key=num+'|'+title.toLowerCase();if(seen.has(key))continue;seen.add(key);
   found.push({num,section,title,duration:m[3]+' min',student:'',assistant:'',notes:''});
  }
@@ -327,9 +331,8 @@ $('saveProgram').onclick=()=>{
  let i=db.programs.findIndex(x=>x.date===p.date&&p.date);
  if(i>=0)db.programs[i]=p;else db.programs.push(p);
  persist();
- // Limpiar únicamente los nombres de las asignaciones semanales después de guardar.
- ['president','openingPrayer','conductor','reader','closingPrayer'].forEach(id=>{if($(id))$(id).value='';});
- alert('Programa guardado. Los nombres de presidente, oraciones, conductor y lector se limpiaron para preparar la siguiente semana. El programa guardado conserva todos los nombres.');
+ // Mantener en pantalla los mismos datos que acaba de guardar el tablero mensual.
+ alert('Programa guardado. El Programa semanal y el Tablero mensual utilizan el mismo registro y conservan los nombres y las asignaciones.');
 };
 
 let editingPublisherId=null;
