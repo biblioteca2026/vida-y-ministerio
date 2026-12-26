@@ -168,7 +168,25 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function showTab(id){if(!currentUser&&id!=='acceso'){id='acceso';setAuthMessage('Primero inicia sesión para acceder a las demás secciones.')}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='tablero'&&typeof renderBoard==='function')renderBoard()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',notes:''}){parts.push({...data,id:crypto.randomUUID()});renderParts()}
+function normalizeProgramParts(program){
+ const list=Array.isArray(program?.parts)?program.parts:[];
+ const date=String(program?.date||'');
+ return list.map((part,index)=>{
+  const item={...part};
+  // Keep the assignment number tied to its saved position in the weekly program.
+  item.num=Number(item.num)||index+1;
+  const title=String(item.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+  if(date==='2027-02-24' && item.num===7 && title==='hagamos discipulos' && /^4\\s*min/i.test(String(item.duration||''))){
+   item.section='NUESTRA VIDA CRISTIANA';
+  }
+  if(item.num===10 && /estudio biblico de la congregacion/i.test(item.title||'')){
+   item.section='NUESTRA VIDA CRISTIANA';
+  }
+  return item;
+ });
+}
 function renderParts(){
+ parts=normalizeProgramParts({date:$('meetingDate').value,parts});
  $('parts').innerHTML=parts.map((p,i)=>`<div class="part" data-id="${p.id}">
  <div class="part-top"><span class="part-title">Parte ${i+1}</span><button class="btn danger no-print" data-remove="${p.id}">Eliminar</button></div>
  <label>Sección</label><input data-field="section" value="${esc(p.section)}" placeholder="Ej.: TESOROS DE LA BIBLIA">
@@ -288,7 +306,7 @@ $('loadWeek').onclick=()=>{const i=Number($('weekPicker').value),week=jwWeeks[i]
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{
- const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:parts.map(x=>({...x}))};
+ const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:normalizeProgramParts({date:$('meetingDate').value,parts})};
  db.programs=db.programs||[];
  let i=db.programs.findIndex(x=>x.date===p.date&&p.date);
  if(i>=0)db.programs[i]=p;else db.programs.push(p);
@@ -338,6 +356,8 @@ function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split(
 function migrateSavedPrograms(){
  let changed=false;
  (db.programs||[]).forEach(p=>{
+  const normalized=normalizeProgramParts(p);
+  if(JSON.stringify(normalized)!==JSON.stringify(p.parts||[])){p.parts=normalized;changed=true;}
   if(p.date==='2027-02-24'){
    p.parts=p.parts||[];
    if(!p.parts.some(x=>/Estudio bíblico de la congregación/i.test(x.title||''))){
@@ -351,7 +371,7 @@ function migrateSavedPrograms(){
 migrateSavedPrograms();
 function boardPrograms(){
  const month=$('boardMonth').value;if(!month)return [];
- return (db.programs||[]).map((p,i)=>({...p,parts:[...(p.parts||[])],_dbIndex:i}))
+ return (db.programs||[]).map((p,i)=>({...p,parts:normalizeProgramParts(p),_dbIndex:i}))
   .filter(p=>(p.date||'').startsWith(month))
   .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
 }
@@ -374,7 +394,7 @@ function boardWeekMarkup(p){
   {name:'NUESTRA VIDA CRISTIANA',color:'#96302f',symbol:'♙'}
  ];
  const field=(label,value,key,partIndex='')=>`<span class="bfield"><b>${label}</b>${boardInput(p,key,value,'text',partIndex)}</span>`;
- const numbered=ps.map((x,i)=>({...x,num:i+1,_partIndex:i}));
+ const numbered=ps.map((x,i)=>({...x,num:Number(x.num)||i+1,_partIndex:i}));
  const groupsHtml=groups.map(g=>{const items=numbered.filter(x=>x.section===g.name);if(!items.length)return '';return `<section class="bpgroup"><div class="bpgh"><span class="bpicon" style="background:${g.color}">${g.symbol}</span><b style="color:${g.color}">${g.name}</b></div>${items.map(x=>`<div class="bpitem"><div class="bpdesc"><span class="bpdot" style="background:${g.color}"></span><b>${x.num}. ${boardText(x.title)} (${boardText(x.duration)})</b></div>${((/NUESTRA VIDA CRISTIANA/i.test(x.section)&&/Estudio bíblico/i.test(x.title))?field('Conductor:',m.conductor||'','meta.conductor')+field('Lector:',m.reader||'','meta.reader'):field((/TESOROS DE LA BIBLIA/i.test(x.section)&&/Lectura de la Biblia/i.test(x.title)||/SEAMOS MEJORES MAESTROS/i.test(x.section))?'Estudiante:':'',x.student||'','student',x._partIndex))}</div>`).join('')}</section>`}).join('');
  const other=numbered.filter(x=>!groups.some(g=>g.name===x.section));
  return `<article class="board-week"><div class="bphead"><div><b>${boardText(boardWeekDateLabel(p.date))}</b> | ${boardText(p.theme||'')}<div class="bpline">Canción ${boardText(m.songOpening||'')}</div><div class="bpline">Palabras de introducción (1 mins.)</div></div><div class="bpheadfields">${field('Presidente:',m.president||'','meta.president')}${field('Oración:',m.openingPrayer||'','meta.openingPrayer')}</div></div>${groupsHtml}${other.map(x=>`<div class="bpitem"><div class="bpdesc"><span class="bpdot"></span><b>${x.num}. ${boardText(x.title)} (${boardText(x.duration)})</b></div>${field('Estudiante:',x.student||'','student',x._partIndex)}</div>`).join('')}<div class="bpmiddle">Canción ${boardText(m.songMiddle||'')}</div><div class="bpclosing"><b>Palabras de conclusión (3 mins.) | Canción ${boardText(m.songClosing||'')}</b>${field('Oración:',m.closingPrayer||'','meta.closingPrayer')}</div></article>`;
