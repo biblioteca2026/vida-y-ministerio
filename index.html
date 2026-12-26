@@ -176,19 +176,33 @@ function normalizeProgramParts(program){
  const febWeekFromLabel=/22\s*[-–—]\s*28\s+de\s+febrero/.test(weekLabel);
  const febWeekFromDate=/^2027-02-(2[2-8])$/.test(date);
  const isFeb22to28=febWeekFromLabel||febWeekFromDate;
- return list.map((part,index)=>{
+ const validSections=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
+ const normalized=list.map((part,index)=>{
   const item={...part};
   item.num=Number(item.num)||index+1;
   const title=normalizeText(item.title);
-  const duration=String(item.duration||'').toLowerCase().replace(/\s+/g,' ').trim();
-  // La sección depende del programa oficial de esa semana, no solo del número.
-  // Conservamos la sección detectada en JWPUB o editada por el administrador.
-  const validSections=['TESOROS DE LA BIBLIA','SEAMOS MEJORES MAESTROS','NUESTRA VIDA CRISTIANA'];
-  if(!validSections.includes(String(item.section||'').toUpperCase())) {
-   item.section=item.num<=3?'TESOROS DE LA BIBLIA':item.num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
-  }
+  let section=String(item.section||'').trim().toLocaleUpperCase('es');
+  // Las partes 7 de las primeras tres semanas de febrero pertenecen a NUESTRA VIDA CRISTIANA.
+  // La semana del 22 al 28 tiene cuatro asignaciones de Hagamos discípulos en SEAMOS MEJORES MAESTROS.
+  if(!isFeb22to28 && item.num===7 && (
+    title.includes('como mantener el entusiasmo en la predicacion') ||
+    title.includes('que nada te impida servirle a jehova') ||
+    title.includes('informe de servicio anual')
+  )) section='NUESTRA VIDA CRISTIANA';
+  if(isFeb22to28 && item.num>=4 && item.num<=7 && title.includes('hagamos discipulos')) section='SEAMOS MEJORES MAESTROS';
+  if(title.includes('estudio biblico de la congregacion') || title.includes('necesidades de la congregacion') || title.includes('comienza la campana de la conmemoracion')) section='NUESTRA VIDA CRISTIANA';
+  if(!validSections.includes(section)) section=item.num<=3?'TESOROS DE LA BIBLIA':item.num<=7?'SEAMOS MEJORES MAESTROS':'NUESTRA VIDA CRISTIANA';
+  item.section=section;
   return item;
  });
+ // El Estudio bíblico de la congregación forma parte de todas las reuniones semanales.
+ // Si no llegó en la importación o no estaba guardado, se agrega sin duplicarlo.
+ const hasBibleStudy=normalized.some(x=>normalizeText(x.title).includes('estudio biblico de la congregacion'));
+ if(!hasBibleStudy){
+  const num=normalized.length?Math.max(...normalized.map(x=>Number(x.num)||0))+1:8;
+  normalized.push({num,section:'NUESTRA VIDA CRISTIANA',title:'Estudio bíblico de la congregación',duration:'30 min',student:'',assistant:'',notes:'wcg cap. 27'});
+ }
+ return normalized.sort((a,b)=>(Number(a.num)||0)-(Number(b.num)||0));
 }
 function renderParts(){
  parts=normalizeProgramParts({date:$('meetingDate').value,day:$('meetingDay').value,parts});
