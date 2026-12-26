@@ -171,12 +171,17 @@ function addPart(data={section:'',title:'',duration:'',student:'',assistant:'',n
 function normalizeProgramParts(program){
  const list=Array.isArray(program?.parts)?program.parts:[];
  const date=String(program?.date||'');
+ const weekLabel=String(program?.day||program?.meetingDay||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const isFeb22to28=/22\s*[-–—]\s*28\s+de\s+febrero/.test(weekLabel) ||
+   (date>='2027-02-22' && date<='2027-02-28');
  return list.map((part,index)=>{
   const item={...part};
-  // Keep the assignment number tied to its saved position in the weekly program.
   item.num=Number(item.num)||index+1;
-  const title=String(item.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
-  if(date==='2027-02-24' && item.num===7 && title==='hagamos discipulos' && /^4\\s*min/i.test(String(item.duration||''))){
+  const title=String(item.title||'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  const duration=String(item.duration||'').toLowerCase().replace(/\s+/g,' ').trim();
+  // En la semana del 22 al 28 de febrero de 2027, la Parte 7
+  // «Hagamos discípulos» (4 min.) pertenece a NUESTRA VIDA CRISTIANA.
+  if(isFeb22to28 && item.num===7 && title==='hagamos discipulos' && /^4\s*min/.test(duration)){
    item.section='NUESTRA VIDA CRISTIANA';
   }
   if(item.num===10 && /estudio biblico de la congregacion/i.test(item.title||'')){
@@ -186,7 +191,7 @@ function normalizeProgramParts(program){
  });
 }
 function renderParts(){
- parts=normalizeProgramParts({date:$('meetingDate').value,parts});
+ parts=normalizeProgramParts({date:$('meetingDate').value,day:$('meetingDay').value,parts});
  $('parts').innerHTML=parts.map((p,i)=>`<div class="part" data-id="${p.id}">
  <div class="part-top"><span class="part-title">Parte ${i+1}</span><button class="btn danger no-print" data-remove="${p.id}">Eliminar</button></div>
  <label>Sección</label><input data-field="section" value="${esc(p.section)}" placeholder="Ej.: TESOROS DE LA BIBLIA">
@@ -324,7 +329,7 @@ $('loadWeek').onclick=()=>{
 $('addPart').onclick=()=>addPart();
 $('saveCong').onclick=()=>{db.congregation={...db.congregation,name:$('congName').value,number:$('congNumber').value,meetingWeekday:$('congMeetingDay').value,coordinator:$('coordinator').value};persist();alert('Datos de congregación guardados.')};
 $('saveProgram').onclick=()=>{
- const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:normalizeProgramParts({date:$('meetingDate').value,parts})};
+ const p={date:$('meetingDate').value,day:$('meetingDay').value,theme:$('weekTheme').value,meta:readPrintMeta(),parts:normalizeProgramParts({date:$('meetingDate').value,day:$('meetingDay').value,parts})};
  db.programs=db.programs||[];
  let i=db.programs.findIndex(x=>x.date===p.date&&p.date);
  if(i>=0)db.programs[i]=p;else db.programs.push(p);
@@ -374,7 +379,7 @@ function monthLabel(v){if(!v)return 'Programación mensual';const [y,m]=v.split(
 function migrateSavedPrograms(){
  let changed=false;
  (db.programs||[]).forEach(p=>{
-  const normalized=normalizeProgramParts(p);
+  const normalized=normalizeProgramParts({date:p.date,day:p.day,parts:p.parts});
   if(JSON.stringify(normalized)!==JSON.stringify(p.parts||[])){p.parts=normalized;changed=true;}
   if(p.date==='2027-02-24'){
    p.parts=p.parts||[];
@@ -389,7 +394,7 @@ function migrateSavedPrograms(){
 migrateSavedPrograms();
 function boardPrograms(){
  const month=$('boardMonth').value;if(!month)return [];
- return (db.programs||[]).map((p,i)=>({...p,parts:normalizeProgramParts(p),_dbIndex:i}))
+ return (db.programs||[]).map((p,i)=>({...p,parts:normalizeProgramParts({date:p.date,day:p.day,parts:p.parts}),_dbIndex:i}))
   .filter(p=>(p.date||'').startsWith(month))
   .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
 }
