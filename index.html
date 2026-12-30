@@ -128,12 +128,18 @@ fieldset.pub-functions{border:1px solid var(--line);border-radius:10px;padding:1
   <label><input type="checkbox" data-pub-function value="Estudiante"> Estudiante</label>
   <label><input type="checkbox" data-pub-function value="Ayudante"> Ayudante</label>
   <label><input type="checkbox" data-pub-function value="Conductor"> Conductor</label>
-  <label><input type="checkbox" data-pub-function value="Lector"> Lector</label>
-  <label><input type="checkbox" data-pub-function value="Conductor/Lector"> Conductor/Lector</label>
+  <label><input type="checkbox" data-pub-function value="Lectura de la Biblia"> Lectura de la Biblia</label>
+  <label><input type="checkbox" data-pub-function value="Lector del Libro"> Lector del Libro</label>
   <label><input type="checkbox" data-pub-function value="Discurso"> Discurso</label>
   <label><input type="checkbox" data-pub-function value="Tesoros de la Biblia"> Tesoros de la Biblia</label>
   <label><input type="checkbox" data-pub-function value="Seamos mejores maestros"> Seamos mejores maestros</label>
   <label><input type="checkbox" data-pub-function value="Nuestra vida cristiana"> Nuestra vida cristiana</label>
+  <label><input type="checkbox" data-pub-function value="Empecemos conversaciones"> Empecemos conversaciones</label>
+  <label><input type="checkbox" data-pub-function value="Hagamos revisitas"> Hagamos revisitas</label>
+  <label><input type="checkbox" data-pub-function value="Hagamos discípulos"> Hagamos discípulos</label>
+  <label><input type="checkbox" data-pub-function value="Expliquemos nuestras creencias"> Expliquemos nuestras creencias</label>
+  <label><input type="checkbox" data-pub-function value="¿Qué dirías?"> ¿Qué dirías?</label>
+  <label><input type="checkbox" data-pub-all> Todas las funciones</label>
  </div>
 </fieldset>
 <label for="pubNotes">Observaciones</label><textarea id="pubNotes" placeholder="Información adicional (opcional)"></textarea>
@@ -401,10 +407,21 @@ let editingPublisherId=null;
 function selectedPublisherFunctions(){
  return [...document.querySelectorAll('[data-pub-function]:checked')].map(x=>x.value);
 }
-function setPublisherFunctions(values){
- const list=Array.isArray(values)?values:String(values||'').split(',').map(x=>x.trim()).filter(Boolean);
- document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=list.includes(x.value));
+function syncAllFunctionsCheckbox(){
+ const items=[...document.querySelectorAll('[data-pub-function]')];
+ const all=$('[data-pub-all]');
+ if(all)all.checked=items.length>0&&items.every(x=>x.checked);
 }
+function setPublisherFunctions(values){
+ let list=Array.isArray(values)?values:String(values||'').split(',').map(x=>x.trim()).filter(Boolean);
+ list=list.map(x=>x==='Lector'?'Lectura de la Biblia':x==='Conductor/Lector'?'Lector del Libro':x);
+ document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=list.includes(x.value));
+ syncAllFunctionsCheckbox();
+}
+$('[data-pub-all]').addEventListener('change',e=>{
+ document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=e.target.checked);
+});
+document.querySelectorAll('[data-pub-function]').forEach(x=>x.addEventListener('change',syncAllFunctionsCheckbox));
 function clearPublisherForm(){
  ['pubName','pubGroup','pubNotes','pubEditId'].forEach(id=>$(id).value='');
  setPublisherFunctions([]);
