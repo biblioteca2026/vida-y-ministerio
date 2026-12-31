@@ -189,6 +189,7 @@ const defaults=[
  ['NUESTRA VIDA CRISTIANA','Necesidades de la congregación','15 min'],['NUESTRA VIDA CRISTIANA','Estudio bíblico de la congregación','30 min']
 ];
 let parts=[],view='official';
+let currentUser=null;
 const $=id=>document.getElementById(id);
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{congregation:{},programs:[]}}catch{return {congregation:{},programs:[]}}}
 let db=load();db.publishers=db.publishers||[];
@@ -418,7 +419,7 @@ function setPublisherFunctions(values){
  document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=list.includes(x.value));
  syncAllFunctionsCheckbox();
 }
-$('[data-pub-all]').addEventListener('change',e=>{
+document.querySelector('[data-pub-all]').addEventListener('change',e=>{
  document.querySelectorAll('[data-pub-function]').forEach(x=>x.checked=e.target.checked);
 });
 document.querySelectorAll('[data-pub-function]').forEach(x=>x.addEventListener('change',syncAllFunctionsCheckbox));
@@ -567,7 +568,7 @@ const firebaseConfig = {
 const ADMIN_UIDS=['63PEiJPNIpXZ19jp0CLztQlaG7G2','rpOikJVvI2M8cxtLoxoncRFDGJs2'];
 const ORIGINAL_ADMIN_UID='63PEiJPNIpXZ19jp0CLztQlaG7G2';
 function isAdminUser(user){return !!user && ADMIN_UIDS.includes(user.uid);}
-let cloudReady=false, cloudWriting=false, stopCloudListener=null, currentUser=null, cloudRevision=0;
+let cloudReady=false, cloudWriting=false, stopCloudListener=null, cloudRevision=0;
 let activeWorkspaceRef=null, activeWorkspaceId='';
 const authStatus=$('authStatus');
 function setAuthMessage(message){authStatus.textContent=message||'';}
